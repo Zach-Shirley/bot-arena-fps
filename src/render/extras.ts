@@ -56,7 +56,7 @@ export class Extras {
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uT: this.time, uSun: { value: sun }, uTop: { value: new THREE.Vector3(...L.skyTop) }, uHor: { value: new THREE.Vector3(...L.skyHorizon) }, uSC: { value: new THREE.Vector3(...(L.sun?.color ?? [0, 0, 0])) }, uK: { value: kind } },
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
       fragmentShader: `varying vec3 vD; uniform vec3 uSun,uTop,uHor,uSC; uniform float uT; uniform int uK;
-        float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.;a*=.5;}return s;}
+        float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.;a*=.5;}return s;}
         void main(){ vec3 d=normalize(vD); float y=max(d.y,0.); vec3 c=mix(uHor,uTop,pow(y,.55)); float s=max(dot(d,uSun),0.);
           if(uK==0){ c+=uSC*(pow(s,6.)*.11+pow(s,60.)*.25)+uSC*smoothstep(.9994,.9998,s)*4.;
             if(d.y>.015){ vec2 p=d.xz/(d.y+.12); float k=fbm(p*1.1+uT*.006), e=smoothstep(.48,.8,k)*smoothstep(.0,.22,d.y); vec3 cl=mix(uHor*.62+vec3(.05,.03,.09), uSC*.24+uHor*.55, smoothstep(.75,.45,k)+pow(s,4.)*.5); c=mix(c,cl,e*.8);

@@ -15,7 +15,7 @@ import { ViewModel } from './viewmodel.ts';
 
 export class Stage {
   gl: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(70, 1, 0.05, 140); vm = new ViewModel(); fx = new Fx();
-  private composer: EffectComposer; private bloom: UnrealBloomPass; private vmPass: RenderPass; private view: MapView | null = null; private extras: Extras | null = null; probes!: Probes; map: GameMap | null = null; private env: THREE.WebGLRenderTarget | null = null;
+  private composer: EffectComposer; private bloom: UnrealBloomPass; private vmPass: RenderPass; private view: MapView | null = null; private extras: Extras | null = null; probes!: Probes; map: GameMap | null = null; private env: THREE.WebGLRenderTarget | null = null; private blank: THREE.WebGLRenderTarget | null = null;
   robots: Robot[] = []; private nades: THREE.Mesh[] = []; private nadeGeo = fragModel(); private nadeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, emissive: 0x500a04 }); private zone: THREE.Mesh; private zoneMat: THREE.ShaderMaterial; private pick: THREE.Group[] = [];
   private quality: 'low' | 'medium' | 'high' = 'high'; private auto = 1; private slow = 0; private frames = 0; w = 1; h = 1; time = 0;
   constructor(canvas: HTMLCanvasElement) {
@@ -36,15 +36,17 @@ export class Stage {
 
   async load(map: GameMap, step: (f: number) => Promise<void>): Promise<void> {
     if (this.map === map) { this.fx.clear(); return; }
-    this.view?.dispose(); if (this.view) this.scene.remove(this.view.group); if (this.extras) { this.scene.remove(this.extras.group); this.extras.group.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); }); } this.env?.dispose(); this.scene.environment = null; this.fx.clear(); for (const p of this.pick) this.scene.remove(p); this.pick = [];
+    this.view?.dispose(); if (this.view) this.scene.remove(this.view.group); if (this.extras) { this.scene.remove(this.extras.group); this.extras.group.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose?.(); }); } this.env?.dispose(); this.fx.clear(); for (const p of this.pick) this.scene.remove(p); this.pick = [];
     for (const r of this.robots) r.root.visible = false;
-    const [view, probes] = await Promise.all([buildMapView(map, Math.min(8, this.gl.capabilities.getMaxAnisotropy()), step), Probes.load(map)]); this.view = view; this.probes = probes; this.map = map; this.scene.add(view.group); this.extras = new Extras(map, probes); this.scene.add(this.extras.group);
+    const [view, probes] = await Promise.all([buildMapView(map, Math.min(8, this.gl.capabilities.getMaxAnisotropy()), step), Probes.load(map)]); this.view = view; this.probes = probes; this.map = map; this.scene.add(view.group); this.extras = new Extras(map, probes); this.scene.add(this.extras.group); if (!this.robots.length) { this.cast(Array.from({ length: 8 }, () => [0xffffff, 0xffffff])); }
     const L = map.look; this.scene.fog = new THREE.FogExp2(L.fog, L.fogDensity); this.gl.toneMappingExposure = L.exposure; this.bloom.strength = L.bloom; this.bloom.threshold = 1.0;
+    // a blank stand-in keeps the shaders identical before and after the reflection picture exists, so they compile once and off the main thread
+    if (!this.blank) { const c = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), p = new THREE.PMREMGenerator(this.gl); this.blank = p.fromCubemap(c.texture); p.dispose(); c.dispose(); }
+    this.scene.environment = this.blank.texture; this.gl.setRenderTarget(this.composer.renderTarget1); await this.gl.compileAsync(this.scene, this.camera); await this.gl.compileAsync(this.vm.scene, this.vm.camera); this.gl.setRenderTarget(null);
     // reflections come from one picture of the finished room
-    const rt = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 100, rt); cc.position.set(map.id === 'steelworks' ? -8 : -6, 3, map.id === 'steelworks' ? 1 : 3); const fxv = this.fx.group.visible; this.fx.group.visible = false; cc.update(this.gl, this.scene); this.fx.group.visible = fxv;
+    const rt = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 100, rt); cc.position.set(map.id === 'steelworks' ? -8 : -6, 3, map.id === 'steelworks' ? 1 : 3); cc.update(this.gl, this.scene);
     const pm = new THREE.PMREMGenerator(this.gl); this.env = pm.fromCubemap(rt.texture); pm.dispose(); rt.dispose(); this.scene.environment = this.env.texture; this.vm.setEnv(this.env.texture);
     for (const p of map.pickups) { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.7, 3) }), s = new THREE.Shape(); s.moveTo(0, -0.24); s.quadraticCurveTo(0.2, -0.1, 0.2, 0.16); s.quadraticCurveTo(0.08, 0.16, 0, 0.24); s.quadraticCurveTo(-0.08, 0.16, -0.2, 0.16); s.quadraticCurveTo(-0.2, -0.1, 0, -0.24); const e = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2 }); e.translate(0, 0, -0.025); g.add(new THREE.Mesh(e, m)); const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.8, 1.6), transparent: true, opacity: 0.6, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = -0.83; g.add(ring); g.position.set(p.x, p.y + 0.85, p.z); this.scene.add(g); this.pick.push(g); }
-    this.gl.compile(this.scene, this.camera);
   }
   /** One robot per entity; colours say friend or enemy. */
   cast(colors: [number, number][]): void { while (this.robots.length < colors.length) { const r = new Robot(0xffffff, 0xffffff); this.robots.push(r); this.scene.add(r.root); } this.robots.forEach((r, i) => { r.root.visible = i < colors.length; if (i < colors.length) r.setColor(...colors[i]); }); }

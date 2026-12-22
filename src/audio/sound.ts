@@ -2,7 +2,7 @@
 import type { WeaponId } from '../sim/weapons.ts';
 
 type Name = string;
-const SR = 44100;
+let SR = 44100;
 class LP { y = 0; run(x: number, f: number): number { const k = 1 - Math.exp((-6.2832 * f) / SR); return (this.y += (x - this.y) * k); } }
 const noise = () => Math.random() * 2 - 1, sat = (x: number, k: number) => Math.tanh(x * k) / Math.tanh(k);
 const env = (t: number, a: number, d: number) => (t < a ? t / a : Math.exp(-(t - a) / d));
@@ -25,7 +25,7 @@ export class Sound {
   start(): void {
     if (this.ctx) { void this.ctx.resume(); return; }
     try { this.ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
-    const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.fx = c.createGain(); this.amb = c.createGain(); this.wet = c.createGain(); this.conv = c.createConvolver(); this.wet.gain.value = 0.3;
+    SR = this.ctx.sampleRate; const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.12; this.master = c.createGain(); this.fx = c.createGain(); this.amb = c.createGain(); this.wet = c.createGain(); this.conv = c.createConvolver(); this.wet.gain.value = 0.3;
     this.fx.connect(comp); this.fx.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(comp); this.amb.connect(comp); comp.connect(this.master); this.master.connect(c.destination);
     this.make(); this.setVolume(this.vol); if (this.room) { const r = this.room; this.room = ''; this.setRoom(r); }
   }

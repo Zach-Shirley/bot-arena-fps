@@ -136,7 +136,7 @@ export function steelworks(): MapDef {
   b.extra('sparks', 0, 5.6, 0).extra('embers', 0, 1, 0);
   return b.done('steelworks', 'Steelworks', 'Small foundry hall. Tight lanes round a live furnace, the same from both sides.', false, [-24, -16, 24, 16], 10.5, {
     skyTop: [0.1, 0.17, 0.34], skyHorizon: [0.3, 0.36, 0.5], ground: [0.05, 0.05, 0.05],
-    fog: 0x1d1512, fogDensity: 0.011, exposure: 1.0, bloom: 0.5, sky: 'hall', sound: 'foundry', density: 9,
+    fog: 0x1d1512, fogDensity: 0.009, exposure: 1.4, bloom: 0.26, sky: 'hall', sound: 'foundry', density: 9,
   });
 }
 

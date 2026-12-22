@@ -11,6 +11,7 @@ export class Fx {
   private tracers: THREE.InstancedMesh; private tr: { a: THREE.Vector3; d: THREE.Vector3; len: number; t: number; c: THREE.Color }[] = [];
   private marks: THREE.InstancedMesh; private markN = 0; private scorch: THREE.InstancedMesh; private scorchN = 0; private blobs: THREE.InstancedMesh;
   lights: THREE.PointLight[] = []; private lt: number[] = [0, 0, 0]; private lp: number[] = [0, 0, 0]; private li = 0;
+  private cs = Array.from({ length: 28 }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), f: 0, t: 0, s: 1, a: 0, w: 0 })); private csN = 0; private brass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0045, 0.005, 0.026, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.42, 0.24, 0.07) }), 28);
   scale = 1;
   constructor() {
     const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.pos, 3], ['color', this.col, 4], ['size', this.size, 1], ['kind', this.kind, 1]] as const) { const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); }
@@ -25,7 +26,7 @@ export class Fx {
     const burn = canvasTex(128, (c, n) => { for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, d = Math.random() * n * 0.24, r = n * (0.1 + Math.random() * 0.16), x = n / 2 + Math.cos(a) * d, y = n / 2 + Math.sin(a) * d, q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(6,5,4,.22)'); q.addColorStop(1, 'rgba(6,5,4,0)'); c.fillStyle = q; c.fillRect(0, 0, n, n); } });
     const soft = canvasTex(64, (c, n) => { const r = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(0,0,0,.72)'); r.addColorStop(0.45, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, n, n); });
     const dec = (t: THREE.Texture, n: number) => { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n); m.frustumCulled = false; m.count = 0; m.renderOrder = 1; this.group.add(m); return m; };
-    this.marks = dec(hole, 160); this.scorch = dec(burn, 16); this.blobs = dec(soft, 16);
+    this.brass.frustumCulled = false; this.brass.count = 0; this.group.add(this.brass); this.marks = dec(hole, 160); this.scorch = dec(burn, 16); this.blobs = dec(soft, 16);
     for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffb060, 0, 11, 2); this.lights.push(l); this.group.add(l); }
   }
   private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, g: number, b: number, a: number, size: number, life: number, kind: number, grow = 0, grav = 0, drag = 0, floor = -99): void {
@@ -36,7 +37,12 @@ export class Fx {
   sparks(x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, sp: number, r = 1, g = 0.6, b = 0.2): void { n = Math.round(n * this.scale); for (let i = 0; i < n; i++) { const s = sp * (0.3 + Math.random()), k = 0.75; this.spawn(x, y, z, (nx + (Math.random() - 0.5) * 2 * k) * s, (ny + (Math.random() - 0.3) * k) * s, (nz + (Math.random() - 0.5) * 2 * k) * s, r * 5, g * 5, b * 5, 1, 0.022 + Math.random() * 0.03, 0.15 + Math.random() * 0.35, 0, 0, 11, 1); } }
   dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, c: [number, number, number], size = 0.16): void { n = Math.ceil(n * this.scale); for (let i = 0; i < n; i++) this.spawn(x, y, z, nx * (0.5 + Math.random()) + (Math.random() - 0.5) * 0.7, ny * (0.5 + Math.random()) + Math.random() * 0.5, nz * (0.5 + Math.random()) + (Math.random() - 0.5) * 0.7, c[0], c[1], c[2], 0.34, size, 0.45 + Math.random() * 0.5, 1, 0.75, -0.3, 2.5); }
   chips(x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, c: [number, number, number]): void { n = Math.round(n * this.scale); for (let i = 0; i < n; i++) { const s = 1.2 + Math.random() * 2.6; this.spawn(x, y, z, (nx + Math.random() - 0.5) * s, (ny + Math.random() * 0.8) * s, (nz + Math.random() - 0.5) * s, c[0], c[1], c[2], 1, 0.012 + Math.random() * 0.02, 0.4 + Math.random() * 0.4, 2, 0, 12, 0.5); } }
-  casing(x: number, y: number, z: number, vx: number, vy: number, vz: number, floor: number): void { this.spawn(x, y, z, vx, vy, vz, 0.75, 0.48, 0.14, 1, 0.02, 0.9, 2, 0, 12, 0, floor); }
+  casing(x: number, y: number, z: number, vx: number, vy: number, vz: number, floor: number, big = false): void { const c = this.cs[this.csN++ % this.cs.length]; c.p.set(x, y, z); c.v.set(vx, vy, vz); c.f = floor; c.t = 1.6; c.s = big ? 1.9 : 1; c.a = Math.random() * 6; c.w = 12 + Math.random() * 22; }
+  private shells(dt: number): void {
+    let k = 0; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0.6, 0.2, 0.77).normalize();
+    for (const c of this.cs) { if (c.t <= 0) continue; c.t -= dt; c.v.y -= 11 * dt; c.p.addScaledVector(c.v, dt); c.a += c.w * dt; if (c.p.y < c.f + 0.008) { c.p.y = c.f + 0.008; c.v.y = Math.abs(c.v.y) > 0.6 ? c.v.y * -0.38 : 0; c.v.x *= 0.6; c.v.z *= 0.6; c.w *= 0.5; } const z = c.s * Math.min(1, c.t * 4); q.setFromAxisAngle(up, c.a); m.compose(c.p, q, s.set(z, z, z)); this.brass.setMatrixAt(k++, m); }
+    this.brass.count = k; this.brass.instanceMatrix.needsUpdate = true;
+  }
   tracer(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Color): void { const d = b.clone().sub(a), l = d.length(); if (l < 1.5) return; if (this.tr.length > 46) this.tr.shift(); this.tr.push({ a: a.clone(), d: d.divideScalar(l), len: l, t: 0, c }); }
   private plane(m: THREE.InstancedMesh, i: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number, spin: number): void { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, ny, nz)); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), spin)); m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 0.008, y + ny * 0.008, z + nz * 0.008), q, new THREE.Vector3(s, s, s))); m.instanceMatrix.needsUpdate = true; m.count = Math.max(m.count, i + 1); }
   mark(x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number): void { this.plane(this.marks, this.markN++ % 160, x, y, z, nx, ny, nz, s, Math.random() * 6); }
@@ -56,7 +62,7 @@ export class Fx {
   ember(x: number, y: number, z: number): void { this.spawn(x, y, z, (Math.random() - 0.5) * 0.7, 0.5 + Math.random() * 0.8, (Math.random() - 0.5) * 0.7, 4, 1.2, 0.25, 0.9, 0.018 + Math.random() * 0.016, 2.5 + Math.random() * 2.5, 0, 0, -0.12, 0.25); }
   drip(x: number, y: number, z: number, vx: number, vy: number, vz: number, floor: number): void { this.spawn(x, y, z, vx, vy, vz, 0.75, 0.72, 0.68, 0.5, 0.03, 1.1, 0, 0.0, 7, 0, floor); }
   shadows(list: { x: number; y: number; z: number; s: number }[]): void { let i = 0; for (const b of list) if (i < 16) this.plane(this.blobs, i++, b.x, b.y, b.z, 0, 1, 0, b.s, 0); this.blobs.count = i; }
-  clear(): void { this.n = 0; this.tr = []; this.markN = this.scorchN = 0; this.marks.count = this.scorch.count = 0; }
+  clear(): void { for (const c of this.cs) c.t = 0; this.n = 0; this.tr = []; this.markN = this.scorchN = 0; this.marks.count = this.scorch.count = 0; }
 
   update(dt: number, height: number, cam: THREE.Vector3): void {
     this.mat.uniforms.uH.value = height;
@@ -72,9 +78,10 @@ export class Fx {
     let k = 0; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), F = new THREE.Vector3(0, 0, -1);
     for (let i = this.tr.length - 1; i >= 0; i--) {
       const t = this.tr[i]; t.t += dt; const head = Math.min(t.len, t.t * 260 + 3), tail = Math.max(0, head - 7 - t.t * 20); if (tail >= t.len - 0.2 || t.t > 0.6) { this.tr.splice(i, 1); continue; }
-      const mid = (head + tail) / 2, p = t.a.clone().addScaledVector(t.d, mid), w = 0.012 + Math.min(0.03, p.distanceTo(cam) * 0.0011); q.setFromUnitVectors(F, t.d); m.compose(p, q, new THREE.Vector3(w, w, Math.max(0.1, head - tail))); this.tracers.setMatrixAt(k, m); this.tracers.setColorAt(k, t.c); k++;
+      const mid = (head + tail) / 2, p = t.a.clone().addScaledVector(t.d, mid), w = 0.007 + Math.min(0.02, p.distanceTo(cam) * 0.0007); q.setFromUnitVectors(F, t.d); m.compose(p, q, new THREE.Vector3(w, w, Math.max(0.1, head - tail))); this.tracers.setMatrixAt(k, m); this.tracers.setColorAt(k, t.c); k++;
     }
     this.tracers.count = k; this.tracers.instanceMatrix.needsUpdate = true; if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
+    this.shells(dt);
     this.lights.forEach((l, i) => { this.lt[i] = Math.max(0, this.lt[i] - dt); l.intensity = this.lt[i] > 0 ? this.lp[i] * (this.lt[i] / l.userData.t) ** 1.5 : 0; });
   }
 }

@@ -55,22 +55,24 @@ function direct(c: Ctx, p: V3, n: V3, r: Rng, rays: number, out: V3): void {
   if (L.sun) {
     const d = L.sun.dir, l = Math.hypot(...d), dx = d[0] / l, dy = d[1] / l, dz = d[2] / l, co = dx * n[0] + dy * n[1] + dz * n[2];
     if (co > 0) {
-      let v = 0; const m = rays * 3;
-      for (let i = 0; i < m; i++) { const jx = dx + r.gauss() * L.sun.soft, jy = dy + r.gauss() * L.sun.soft, jz = dz + r.gauss() * L.sun.soft, q = Math.hypot(jx, jy, jz); if (!g.ray(p[0], p[1], p[2], jx / q, jy / q, jz / q, 90, LIGHT)) v++; }
+      // a few rays first; many more only where they disagree, which is the soft edge of a shadow
+      let v = 0, m = Math.max(4, rays);
+      for (let i = 0; i < m; i++) { if (i === m - 1 && m < rays * 8 && v > 0 && v < m - 1) m = rays * 8; const jx = dx + r.gauss() * L.sun.soft, jy = dy + r.gauss() * L.sun.soft, jz = dz + r.gauss() * L.sun.soft, q = Math.hypot(jx, jy, jz); if (!g.ray(p[0], p[1], p[2], jx / q, jy / q, jz / q, 90, LIGHT)) v++; }
       const k = (co * v) / m; for (let i = 0; i < 3; i++) out[i] += L.sun.color[i] * k / Math.PI;
     }
   }
   for (const a of c.def.lamps) {
     const bx = a.x - p[0], by = a.y - p[1], bz = a.z - p[2], d2 = bx * bx + by * by + bz * bz;
     if (a.power / d2 < 0.012 || bx * n[0] + by * n[1] + bz * n[2] <= 0) continue;
-    let v = 0;
-    for (let i = 0; i < rays; i++) {
+    let v = 0, clear = 0, m = Math.max(4, rays);
+    for (let i = 0; i < m; i++) {
+      if (i === m - 1 && m < rays * 8 && clear > 0 && clear < m - 1) m = rays * 8;
       const jx = bx + r.gauss() * a.size, jy = by + r.gauss() * a.size * 0.5, jz = bz + r.gauss() * a.size, d = Math.hypot(jx, jy, jz), ux = jx / d, uy = jy / d, uz = jz / d;
       const co = ux * n[0] + uy * n[1] + uz * n[2]; if (co <= 0) continue;
       let k = 1; if (a.dir) { const q = -(ux * a.dir[0] + uy * a.dir[1] + uz * a.dir[2]); k = Math.min(1, Math.max(0, (q - Math.cos(a.cone! * 1.15)) / (Math.cos(a.cone! * 0.6) - Math.cos(a.cone! * 1.15)))); if (k <= 0) continue; }
-      if (!g.ray(p[0], p[1], p[2], ux, uy, uz, d - 0.05, LIGHT)) v += (co * k) / (d2 + 0.2);
+      if (!g.ray(p[0], p[1], p[2], ux, uy, uz, d - 0.05, LIGHT)) { v += (co * k) / (d2 + 0.2); clear++; }
     }
-    const k = (a.power * v) / rays / Math.PI; for (let i = 0; i < 3; i++) out[i] += a.color[i] * k;
+    const k = (a.power * v) / m / Math.PI; for (let i = 0; i < 3; i++) out[i] += a.color[i] * k;
   }
 }
 /** Light arriving from all directions over the hemisphere (or sphere side) around n, read from the bounce cache. */
@@ -110,7 +112,7 @@ if (!isMainThread) {
       for (let k = 0; k < 3; k++) pos[k] += n[k] * 0.025;
       if (m.pass === 'direct') {
         if (pos[1] < -0.05 || inside(c.geom, pos[0], pos[1], pos[2])) { ok[o] = 2; continue; }
-        ok[o] = 1; direct(c, pos, n, r, d.q < 0.6 ? 1 : 4, e);
+        ok[o] = 1; direct(c, pos, n, r, d.q < 0.6 ? 2 : 5, e);
         for (let k = 0; k < 3; k++) lm[o * 6 + k] = e[k];
       } else { gather(c, vox, pos, n, r, m.pass === 'final' ? 100 * d.q : 16, e); for (let k = 0; k < 3; k++) lm[o * 6 + 3 + k] = e[k]; }
     }
@@ -158,7 +160,7 @@ if (!isMainThread) {
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { if (good[j * w + i]) continue; let s = 0; const v = [0, 0, 0]; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + x, b = j + y; if (a < 0 || b < 0 || a >= w || b >= h || !good[b * w + a]) continue; s++; for (let k = 0; k < 3; k++) v[k] += buf[(b * w + a) * 3 + k]; } if (s) { for (let k = 0; k < 3; k++) buf[(j * w + i) * 3 + k] = v[k] / s; add.push(j * w + i); } }
       if (!add.length) break; for (const a of add) good[a] = 1;
     }
-    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = Math.min(i, w - 1), b = Math.min(j, h - 1), o = ((p.ty + j) * W + p.tx + i) * 3; if (p.ty + j >= H || p.tx + i >= W) continue; for (let k = 0; k < 3; k++) { const v = Math.min(1, buf[(b * w + a) * 3 + k] / LM_RANGE); out[o + k] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); } }
+    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = Math.min(i, w - 1), b = Math.min(j, h - 1), o = ((p.ty + j) * W + p.tx + i) * 3; if (p.ty + j >= H || p.tx + i >= W) continue; for (let k = 0; k < 3; k++) { const v = Math.min(1, (buf[(b * w + a) * 3 + k] + 0.014) / LM_RANGE); out[o + k] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); } }
   }
   mkdirSync('public/baked', { recursive: true });
   const raw = Buffer.alloc((W * 3 + 1) * H); for (let y = 0; y < H; y++) { const r = y * (W * 3 + 1); raw[r] = 2; for (let x = 0; x < W * 3; x++) raw[r + 1 + x] = (out[y * W * 3 + x] - (y ? out[(y - 1) * W * 3 + x] : 0)) & 255; }

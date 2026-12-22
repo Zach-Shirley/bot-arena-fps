@@ -265,9 +265,9 @@ export function oldTown(): MapDef {
   b.zone(0, 0, 5, 4.6); b.zone(-0.5, -18.6, 4.4, 3); b.zone(6, 12.5, 4.4, 2.6); b.zone(-23.6, 0, 4.6, 4.6, 1.9); b.zone(22.5, 0, 3.4, 3.6);
   b.pickup(12.8, 0, 3.9, 40); b.pickup(-6.2, 12, 0, 40);
   return b.done('oldtown', 'Old Town', 'Hill town at sunset. A fountain square, a gallery above it and streets behind.', false, [-31.5, -25.5, 29.5, 25.5], 22, {
-    sun: { dir: [-0.78, 0.42, 0.46], color: [5.6, 3.5, 1.9], soft: 0.02 },
-    skyTop: [0.24, 0.34, 0.58], skyHorizon: [0.95, 0.62, 0.42], ground: [0.25, 0.18, 0.14],
-    fog: 0xd49a78, fogDensity: 0.0045, exposure: 0.92, bloom: 0.3, sky: 'dusk', sound: 'town', density: 7,
+    sun: { dir: [-0.78, 0.38, 0.46], color: [8.2, 4.5, 1.9], soft: 0.02 },
+    skyTop: [0.13, 0.2, 0.42], skyHorizon: [0.86, 0.44, 0.25], ground: [0.2, 0.13, 0.1],
+    fog: 0xb87c62, fogDensity: 0.0036, exposure: 0.72, bloom: 0.2, sky: 'dusk', sound: 'town', density: 7,
   });
 }
 void MOVE;

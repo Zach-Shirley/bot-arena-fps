@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { GameMap, V3 } from '../sim/maps/types.ts';
 import { MATS, hexLin } from './mats.ts';
 import { LM_RANGE, PROBE, layout, sample, toPatches, type Patch } from './patches.ts';
-import { textureFor } from './textures.ts';
+import { prepare, textureFor } from './textures.ts';
 
 interface Buf { pos: number[]; nor: number[]; uv: number[]; lm: number[]; col: number[]; edge: number[]; }
 function emit(b: Buf, p: Patch, W: number, H: number, flip: boolean): void {
@@ -38,10 +38,9 @@ export async function buildMapView(map: GameMap, aniso: number, step: (f: number
   for (const p of ps) { let b = bufs.get(p.mat); if (!b) { b = { pos: [], nor: [], uv: [], lm: [], col: [], edge: [] }; bufs.set(p.mat, b); } emit(b, p, size.w, size.h, false); if (p.both) emit(b, p, size.w, size.h, true); }
   const lm = await new THREE.TextureLoader().loadAsync(`./baked/${map.id}.png`); lm.colorSpace = THREE.SRGBColorSpace; lm.flipY = false; lm.channel = 1; lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter;
   if (lm.image.width !== size.w || lm.image.height !== size.h) console.warn(`light texture for ${map.id} is out of date: run the baker`);
-  const group = new THREE.Group(), anim: THREE.MeshStandardMaterial[] = []; let k = 0;
+  await prepare([...bufs.keys()], aniso, step); const group = new THREE.Group(), anim: THREE.MeshStandardMaterial[] = [];
   for (const [name, b] of bufs) {
-    await step(k++ / bufs.size);
-    const g = new THREE.BufferGeometry(), M = MATS[name], t = textureFor(name, aniso);
+    const g = new THREE.BufferGeometry(), M = MATS[name], t = textureFor(name);
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(b.lm, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(b.edge, 4));
     const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughnessMap: t.rough, metalnessMap: t.rough, roughness: 1, metalness: 1, vertexColors: true, lightMap: lm, lightMapIntensity: Math.PI * LM_RANGE });
     if (M.glow) { m.emissive.setRGB(...M.glow); m.emissiveMap = t.glow; if (name === 'molten') anim.push(m); }

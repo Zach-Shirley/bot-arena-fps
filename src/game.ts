@@ -80,18 +80,18 @@ export class Game {
   private frame = (now: number): void => {
     requestAnimationFrame(this.frame); const cap = this.s.fps || 72; let dt = (now - this.last) / 1000; if (dt < 1 / cap - 0.0012 || document.hidden || this.lost) return; this.last = now; this.stage.pace(dt); dt = Math.min(dt, 0.1); if (this.state === 'load' || this.state === 'pause' || !this.world) return; this.tick(dt);
   };
-  /** Advance by dt seconds and draw. */
-  tick(dt: number, draw = true): void {
+  /** Advance by dt seconds and draw. Tests pass show = false to update everything without drawing. */
+  tick(dt: number, show = true): void {
     const w = this.world, me = this.me >= 0 ? w.ents[this.me] : null; if (this.state === 'play' || this.state === 'menu') {
       this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); for (const e of w.events) this.event(e, me); if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
-    } if (!draw) return;
+    }
     const a = this.state === 'end' ? 1 : clamp(this.acc / DT, 0, 1), cam = this.stage.camera; let gun = false, W = this.stage.w, H = this.stage.h;
     if (me) gun = this.playerCam(me, a, dt, w); else this.showCam(w, dt);
     cam.updateMatrixWorld(); this.sound.listen(cam.position.x, cam.position.y, cam.position.z, this.camAt.yaw);
     this.stage.draw(w, a, dt, this.me, !!me && me.alive, w.zoneContestedNow ? 0xffb040 : w.zoneOwner < 0 ? 0xffffff : w.zoneOwner === (me?.team ?? 0) ? 0x40c0e0 : 0xf04030);
     if (me && gun) gun = this.stage.vm.update(me, cam.position, cam.quaternion, dt, w.time, this.stage.probes, W / H);
     if (me && this.state !== 'end') this.hud.update(w, me, cam, this.s, dt, { spread: w.spread(me), scoped: me.alive && me.weapon.scope && me.ads > 0.82, board: this.ctl.held('scores'), W, H, pos: cam.position, yaw: this.camAt.yaw });
-    this.stage.render(gun);
+    if (show) this.stage.render(gun);
   }
   private playerCam(e: Ent, a: number, dt: number, w: World): boolean {
     const cam = this.stage.camera, base = 2 * Math.atan(Math.tan((this.s.fov * Math.PI) / 360) / (16 / 9)); let yaw = e.yaw + e.rYaw, pitch = clamp(e.pitch + e.rPitch, -1.55, 1.55);
@@ -115,14 +115,14 @@ export class Game {
   /** "Match me": every kill makes the bots a little better, every death a little worse. */
   private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); } }
 
-  private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(5, 3.2, 1.4); private cold = new THREE.Color(1.6, 3.6, 4.6);
+  private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(2.3, 1.1, 0.4); private cold = new THREE.Color(0.6, 1.5, 2.1);
   private event(v: Ev, me: Ent | null): void {
     const w = this.world, st = this.stage, fx = st.fx, so = this.sound, mine = !!me && v.id === me.id && !['pickupReady', 'zone', 'end'].includes(v.type), cam = st.camera.position, menu = !me ? 0.35 : 1, block = (x: number, y: number, z: number) => !w.geom.clear(cam.x, cam.y, cam.z, x, y, z);
     switch (v.type) {
       case 'shot': {
         const e = w.ents[v.id], wp = v.weapon as WeaponId; if (v.first) { if (mine) { st.vm.shot(wp); so.play('gun-' + wp, 0.75); if (wp === 'shotgun') setTimeout(() => so.play('pump', 0.4), 260); if (wp === 'sniper') setTimeout(() => so.play('pump', 0.4), 340); } else { st.robots[v.id].shot(); so.at('gun-' + wp, v.x, v.y, v.z, 0.95 * menu, 85, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } }
         if (mine) st.vm.muzzle(st.camera, this.vA); else { st.robots[v.id].muzzle(this.vA); if (this.vA.distanceTo(this.vB.set(e.x, e.y + 1.3, e.z)) > 2) this.vA.set(v.x, v.y - 0.1, v.z); }
-        if (v.first) { fx.flash(this.vA.x, this.vA.y, this.vA.z, wp === 'shotgun' || wp === 'sniper' ? 34 : 17, 0.05); if (!mine) fx.sparks(this.vA.x, this.vA.y, this.vA.z, -Math.sin(e.yaw), 0, -Math.cos(e.yaw), 2, 5); if (wp !== 'shotgun' || this.rng.chance(1)) { const r = Math.cos(e.yaw), q = -Math.sin(e.yaw), g = w.geom.ground(e.x, e.z, e.y + 0.1); fx.casing(this.vA.x + Math.sin(e.yaw) * 0.45 + r * 0.04, this.vA.y, this.vA.z + Math.cos(e.yaw) * 0.45 + q * 0.04, r * (1.4 + Math.random()) + e.vx, 1.6 + Math.random(), q * (1.4 + Math.random()) + e.vz, g); } }
+        if (v.first) { fx.flash(this.vA.x, this.vA.y, this.vA.z, wp === 'shotgun' || wp === 'sniper' ? 34 : 17, 0.05); if (!mine) fx.sparks(this.vA.x, this.vA.y, this.vA.z, -Math.sin(e.yaw), 0, -Math.cos(e.yaw), 2, 5); { const r = Math.cos(e.yaw), q = -Math.sin(e.yaw), g = w.geom.ground(e.x, e.z, e.y + 0.1); fx.casing(this.vA.x + Math.sin(e.yaw) * 0.45 + r * 0.04, this.vA.y, this.vA.z + Math.cos(e.yaw) * 0.45 + q * 0.04, r * (1.4 + Math.random()) + e.vx, 1.6 + Math.random(), q * (1.4 + Math.random()) + e.vz, g, wp === 'shotgun'); } }
         fx.tracer(this.vA, this.vB.set(v.tx!, v.ty!, v.tz!), !me || w.enemies(me, e) ? this.hot : this.cold); break;
       }
       case 'impact': fx.impact(v.x, v.y, v.z, v.nx!, v.ny!, v.nz!, v.mat, v.weapon === 'sniper'); if (this.rng.chance(0.6)) so.at(/steel|plate|grate|panel|crate|drum|beam|coil|furnace|iron|rail/.test(v.mat ?? '') ? 'impact-metal' : 'impact', v.x, v.y, v.z, 0.32 * menu, 26); break;
