@@ -166,7 +166,7 @@ export class Game {
           // right against a wall the flash would white out the screen
           let near = 1; if (mine) for (const k of [0, -0.6, 0.6, -1.2, 1.2]) if (w.geom.ray(e.x, e.eyeY, e.z, -Math.sin(e.yaw + k), k ? 0 : Math.sin(e.pitch), -Math.cos(e.yaw + k), 2.6, 2)) near = Math.min(near, Math.max(0.05, (w.geom.hit.t / 2.6) ** 2));
           fx.flash(this.vA.x, this.vA.y, this.vA.z, (wp === 'shotgun' || wp === 'sniper' ? 34 : 17) * near, 0.05); if (!mine) fx.sparks(this.vA.x, this.vA.y, this.vA.z, -Math.sin(e.yaw), 0, -Math.cos(e.yaw), 2, 5); { const r = Math.cos(e.yaw), q = -Math.sin(e.yaw), g = w.geom.ground(e.x, e.z, e.y + 0.1); fx.casing(this.vA.x + Math.sin(e.yaw) * 0.45 + r * 0.04, this.vA.y, this.vA.z + Math.cos(e.yaw) * 0.45 + q * 0.04, r * (1.4 + Math.random()) + e.vx, 1.6 + Math.random(), q * (1.4 + Math.random()) + e.vz, g, wp === 'shotgun'); } }
-        fx.tracer(this.vA, this.vB.set(v.tx!, v.ty!, v.tz!), !me || w.enemies(me, e) ? this.hot : this.cold); break;
+        fx.tracer(this.vA, this.vB.set(v.tx!, v.ty!, v.tz!), !me || w.enemies(me, e) ? this.hot : this.cold, mine); break;
       }
       case 'impact': fx.impact(v.x, v.y, v.z, v.nx!, v.ny!, v.nz!, v.mat, v.weapon === 'sniper'); if (this.rng.chance(0.6)) so.at(/steel|plate|grate|panel|crate|drum|beam|coil|furnace|iron|rail/.test(v.mat ?? '') ? 'impact-metal' : 'impact', v.x, v.y, v.z, 0.32 * menu, 26); break;
       case 'hit': {

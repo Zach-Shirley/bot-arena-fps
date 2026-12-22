@@ -8,7 +8,7 @@ export class Fx {
   private n = 0; private pos = new Float32Array(MAX * 3); private col = new Float32Array(MAX * 4); private size = new Float32Array(MAX); private kind = new Float32Array(MAX);
   private v = new Float32Array(MAX * 3); private life = new Float32Array(MAX); private max = new Float32Array(MAX); private grow = new Float32Array(MAX); private grav = new Float32Array(MAX); private drag = new Float32Array(MAX); private a0 = new Float32Array(MAX); private floor = new Float32Array(MAX);
   private pts: THREE.Points; private mat: THREE.ShaderMaterial;
-  private tracers: THREE.InstancedMesh; private tr: { a: THREE.Vector3; d: THREE.Vector3; len: number; t: number; c: THREE.Color }[] = [];
+  private tracers: THREE.Mesh<THREE.InstancedBufferGeometry>; private ta = new Float32Array(144); private th = new Float32Array(144); private tc = new Float32Array(192); private tr: { a: THREE.Vector3; d: THREE.Vector3; len: number; t: number; c: THREE.Color; own: boolean }[] = [];
   private marks: THREE.InstancedMesh; private markN = 0; private scorch: THREE.InstancedMesh; private scorchN = 0; private blobs: THREE.InstancedMesh;
   lights: THREE.PointLight[] = []; private lt: number[] = [0, 0, 0]; private lp: number[] = [0, 0, 0]; private li = 0;
   private cs = Array.from({ length: 28 }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), f: 0, t: 0, s: 1, a: 0, w: 0 })); private csN = 0; private brass = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0045, 0.005, 0.026, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.42, 0.24, 0.07) }), 28);
@@ -20,8 +20,17 @@ export class Fx {
       // kind 0: glowing dot (additive), 1: soft smoke, 2: hard chip
       fragmentShader: 'varying vec4 vC; varying float vK; float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} void main(){ vec2 q=gl_PointCoord*2.-1.; float d=dot(q,q); if(d>1.) discard; if(vK<.5){ float a=pow(1.-d,2.)*vC.a; gl_FragColor=vec4(vC.rgb*a,a*.15); } else if(vK<1.5){ float s=n(q*2.2+vC.a*3.)*.6+n(q*5.)*.4; float a=smoothstep(1.,.1,d+s*.55-.2)*vC.a; gl_FragColor=vec4(vC.rgb*(.75+.4*s)*a,a); } else { float a=vC.a; gl_FragColor=vec4(vC.rgb*a,a); }\n#include <colorspace_fragment>\n}' });
     this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; this.group.add(this.pts);
-    const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2); const tg2 = tg.clone(); tg2.rotateZ(Math.PI / 2); const both = new THREE.BufferGeometry(); const pa = [...(tg.toNonIndexed().attributes.position.array as Float32Array), ...(tg2.toNonIndexed().attributes.position.array as Float32Array)]; both.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3));
-    this.tracers = new THREE.InstancedMesh(both, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 48); this.tracers.frustumCulled = false; this.tracers.count = 0; this.tracers.setColorAt(0, new THREE.Color(1, 1, 1)); this.group.add(this.tracers);
+    // Trails are ribbons that always face the screen. Their width is set in pixels at each end, so one passing your face stays a thin line.
+    const tg = new THREE.InstancedBufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); tg.setIndex([0, 1, 2, 0, 2, 3]); for (const [k, a, n] of [['tail', this.ta, 3], ['head', this.th, 3], ['tint', this.tc, 4]] as const) tg.setAttribute(k, new THREE.InstancedBufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage)); tg.instanceCount = 0;
+    this.tracers = new THREE.Mesh(tg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uH: this.mat.uniforms.uH },
+      vertexShader: `attribute vec3 tail, head; attribute vec4 tint; varying vec3 vC; varying float vV, vR; uniform float uH;
+        void main(){ vec3 a = (modelViewMatrix*vec4(tail,1.)).xyz, b = (modelViewMatrix*vec4(head,1.)).xyz; float near = -.12, s = position.x, u = s;
+          if (a.z > near && b.z > near) { gl_Position = vec4(2.,2.,2.,1.); return; }
+          if (a.z > near) { float k = (near-a.z)/(b.z-a.z); a = mix(a,b,k); u = mix(k,1.,s); } else if (b.z > near) { float k = (near-b.z)/(a.z-b.z); b = mix(b,a,k); u = mix(0.,1.-k,s); }
+          vec4 pa = projectionMatrix*vec4(a,1.), pb = projectionMatrix*vec4(b,1.); vec2 half2 = vec2(uH*projectionMatrix[1][1]/projectionMatrix[0][0], uH)*.5, dir = (pb.xy/pb.w-pa.xy/pa.w)*half2; float l = length(dir); dir = l > .001 ? dir/l : vec2(1.,0.);
+          vec3 c = s < .5 ? a : b; vec4 p = s < .5 ? pa : pb; float d = -c.z, w = (.007+min(.02,d*.0007))*uH*projectionMatrix[1][1]*.5/d; w = clamp(w, 1., max(1.3, uH*.0026)); vR = w*.5+.75; vV = position.y*vR;
+          gl_Position = vec4(p.xy/p.w + vec2(-dir.y,dir.x)*vV/half2, p.z/p.w, 1.); vC = tint.rgb*mix(tint.a, 1., u); }`,
+      fragmentShader: 'varying vec3 vC; varying float vV, vR; void main(){ gl_FragColor = vec4(vC*clamp(vR-abs(vV)+.25,0.,1.),1.);\n#include <colorspace_fragment>\n}' })); this.tracers.frustumCulled = false; this.group.add(this.tracers);
     const hole = canvasTex(64, (c, n) => { const r = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(4,4,4,1)'); r.addColorStop(0.28, 'rgba(10,9,8,.95)'); r.addColorStop(0.42, 'rgba(60,55,50,.6)'); r.addColorStop(0.7, 'rgba(30,28,26,.22)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, n, n); });
     const burn = canvasTex(128, (c, n) => { for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, d = Math.random() * n * 0.24, r = n * (0.1 + Math.random() * 0.16), x = n / 2 + Math.cos(a) * d, y = n / 2 + Math.sin(a) * d, q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(6,5,4,.22)'); q.addColorStop(1, 'rgba(6,5,4,0)'); c.fillStyle = q; c.fillRect(0, 0, n, n); } });
     const soft = canvasTex(64, (c, n) => { const r = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(0,0,0,.72)'); r.addColorStop(0.45, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, n, n); });
@@ -43,7 +52,8 @@ export class Fx {
     for (const c of this.cs) { if (c.t <= 0) continue; c.t -= dt; c.v.y -= 11 * dt; c.p.addScaledVector(c.v, dt); c.a += c.w * dt; if (c.p.y < c.f + 0.008) { c.p.y = c.f + 0.008; c.v.y = Math.abs(c.v.y) > 0.6 ? c.v.y * -0.38 : 0; c.v.x *= 0.6; c.v.z *= 0.6; c.w *= 0.5; } const z = c.s * Math.min(1, c.t * 4); q.setFromAxisAngle(up, c.a); m.compose(c.p, q, s.set(z, z, z)); this.brass.setMatrixAt(k++, m); }
     this.brass.count = k; this.brass.instanceMatrix.needsUpdate = true;
   }
-  tracer(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Color): void { const d = b.clone().sub(a), l = d.length(); if (l < 1.5) return; if (this.tr.length > 46) this.tr.shift(); this.tr.push({ a: a.clone(), d: d.divideScalar(l), len: l, t: 0, c }); }
+  /** Your own trails start a little ahead of the muzzle. Everyone else's start at it, so you can see where a shot came from. */
+  tracer(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Color, own: boolean): void { const d = b.clone().sub(a), l = d.length(), skip = own ? 1.4 : 0; if (l < skip + 1.5) return; if (this.tr.length > 46) this.tr.shift(); d.divideScalar(l); this.tr.push({ a: a.clone().addScaledVector(d, skip), d, len: l - skip, t: -1, c, own }); }
   private plane(m: THREE.InstancedMesh, i: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number, spin: number): void { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, ny, nz)); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), spin)); m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 0.008, y + ny * 0.008, z + nz * 0.008), q, new THREE.Vector3(s, s, s))); m.instanceMatrix.needsUpdate = true; m.count = Math.max(m.count, i + 1); }
   mark(x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number): void { this.plane(this.marks, this.markN++ % 160, x, y, z, nx, ny, nz, s, Math.random() * 6); }
   impact(x: number, y: number, z: number, nx: number, ny: number, nz: number, mat: string | undefined, heavy: boolean): void {
@@ -75,12 +85,13 @@ export class Fx {
       this.size[i] += this.grow[i] * dt; const t = this.life[i] / this.max[i]; this.col[i * 4 + 3] = this.a0[i] * (this.kind[i] === 1 ? t : Math.min(1, t * 2.5));
     }
     const g = this.pts.geometry; g.setDrawRange(0, this.n); for (const k of ['position', 'color', 'size', 'kind']) (g.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
-    let k = 0; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), F = new THREE.Vector3(0, 0, -1);
+    // The first picture of a trail always shows it leaving the gun, however long the frame took; after that it runs on real time.
+    let k = 0; const p = new THREE.Vector3();
     for (let i = this.tr.length - 1; i >= 0; i--) {
-      const t = this.tr[i]; t.t += dt; const head = Math.min(t.len, t.t * 260 + 3), tail = Math.max(0, head - 7 - t.t * 20); if (tail >= t.len - 0.2 || t.t > 0.6) { this.tr.splice(i, 1); continue; }
-      const mid = (head + tail) / 2, p = t.a.clone().addScaledVector(t.d, mid), w = 0.007 + Math.min(0.02, p.distanceTo(cam) * 0.0007); q.setFromUnitVectors(F, t.d); m.compose(p, q, new THREE.Vector3(w, w, Math.max(0.1, head - tail))); this.tracers.setMatrixAt(k, m); this.tracers.setColorAt(k, t.c); k++;
+      const t = this.tr[i]; t.t = t.t < 0 ? Math.min(dt, 0.012) : t.t + dt; const wait = 0.045, head = Math.min(t.len, t.t * 260 + 3), tail = Math.max(0, (t.t - wait) * 260), fade = Math.min(1, (0.24 - t.t) / 0.12); if (tail >= t.len - 0.2 || fade <= 0) { this.tr.splice(i, 1); continue; }
+      p.copy(t.a).addScaledVector(t.d, tail).toArray(this.ta, k * 3); p.copy(t.a).addScaledVector(t.d, head).toArray(this.th, k * 3); this.tc.set([t.c.r * fade, t.c.g * fade, t.c.b * fade, t.own ? 0.12 : 0.3], k * 4); k++;
     }
-    this.tracers.count = k; this.tracers.instanceMatrix.needsUpdate = true; if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
+    const tg = this.tracers.geometry; tg.instanceCount = k; if (k) for (const n of ['tail', 'head', 'tint']) tg.attributes[n].needsUpdate = true;
     this.shells(dt);
     this.lights.forEach((l, i) => { this.lt[i] = Math.max(0, this.lt[i] - dt); l.intensity = this.lt[i] > 0 ? this.lp[i] * (this.lt[i] / l.userData.t) ** 1.5 : 0; });
   }
