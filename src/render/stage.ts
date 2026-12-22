@@ -17,6 +17,7 @@ import { ViewModel } from './viewmodel.ts';
 
 type Quality = 'auto' | 'low' | 'medium' | 'high';
 export class Stage {
+  readonly far = Robot.far;
   gl: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(70, 1, 0.05, 140); vm = new ViewModel(); fx = new Fx();
   private composer: EffectComposer; private bloom: UnrealBloomPass; private fxaa: ShaderPass; private vmPass: RenderPass; private view: MapView | null = null; private extras: Extras | null = null; probes!: Probes; map: GameMap | null = null; private env: THREE.WebGLRenderTarget | null = null; private blank: THREE.WebGLRenderTarget | null = null;
   robots: Robot[] = []; private nades: THREE.Mesh[] = []; private nadeGeo = fragModel(); private nadeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, emissive: 0x500a04 }); private zone: THREE.Mesh; private zoneMat: THREE.ShaderMaterial; private pick: THREE.Group[] = [];

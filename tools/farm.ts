@@ -1,9 +1,12 @@
 /** Runs many headless matches on a few worker threads and returns plain results. */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { constants, setPriority } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Brain } from '../src/sim/bot/brain.ts';
 import type { ModeId } from '../src/sim/world.ts';
 import { match, play, type Who } from './sim.ts';
+
+setPriority(constants.priority.PRIORITY_LOW); // this PC is shared
 
 export interface Job { map: string; mode: ModeId; seed: number; who: Who[]; over?: Record<string, number>; tag?: string; spawns?: boolean; }
 export interface Row { level: number; weapon: string; kills: number; deaths: number; shots: number; hits: number; heads: number; damage: number; team: number; jams: number; longest: number; }
@@ -18,7 +21,7 @@ export function runJob(j: Job): Result {
     rows: w.ents.map((e) => { const b = w.brains[e.id] as Brain; return { level: e.skill, weapon: e.primary, team: e.team, jams: b.jams, longest: b.longestJam, ...e.stats }; }),
   };
 }
-export async function farm(jobs: Job[], workers = Number(process.env.WORKERS ?? 2)): Promise<Result[]> {
+export async function farm(jobs: Job[], workers = Number(process.env.WORKERS ?? 1)): Promise<Result[]> {
   const out: Result[] = new Array(jobs.length); let next = 0;
   await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, () => new Promise<void>((done, fail) => {
     const k = new Worker(fileURLToPath(import.meta.url), { workerData: { farm: true } });

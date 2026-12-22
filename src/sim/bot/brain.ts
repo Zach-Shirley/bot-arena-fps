@@ -277,12 +277,13 @@ export class Brain implements Controller {
     if (this.plan === 'dodge' && t < this.coverTill && !(sees && this.arrived)) return;
 
     const bt = b ? n.tacAt(b.x, b.y, b.z) : -1;
-    // break off to heal or reload
-    if (b && t - b.t < 6 && (low || (empty && sees && this.dist(e, b) > 5)) && t > this.lowTill) {
+    // fall back to heal, but only once out of sight: leaving a fight in plain view loses far more of them than it saves
+    if (b && low && sees) this.lowTill = t + 1;
+    if (b && !sees && low && t - b.t < 6 && t > this.lowTill) {
       this.lowTill = t + 1.2;
-      const winning = sees && this.guessHp(w, b.id) < 40 && !empty; // finish the job
+      const winning = this.guessHp(w, b.id) < 40 && !empty; // finish the job
       if (r.chance(s.cover) && !(winning && r.chance(this.bold))) {
-        const c = this.findCover(w, e, bt, sees ? 9 : 15); // in plain view a long run is a long time with your back turned
+        const c = this.findCover(w, e, bt, 15);
         if (c >= 0) { this.goalTac = -1; this.goTo(w, e, c, this.setDanger(w, bt, 2.2)); this.plan = 'cover'; this.coverTill = t + 5.5; this.peekFrom = n.tacAt(e.x, e.y, e.z); return; }
       }
     }

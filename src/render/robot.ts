@@ -58,12 +58,14 @@ export class Robot {
   mat: THREE.MeshStandardMaterial; private gunMat: THREE.MeshStandardMaterial; private glow: THREE.MeshBasicMaterial; private cube = { value: new Float32Array(18) };
   private tint = { value: new THREE.Color() }; private flash = { value: 0 };
   private hipYaw = 0; private phase = 0; private lean = 0; private wasAlive = false; private pieces: Piece[] = []; private deadFor = 0; private bobY = 0; private kick = 0; private airK = 0;
+  /** Extra light a robot gives off with distance, so it can be picked out at range. Drawn on the robot itself, so nothing shows through cover. */
+  static far = { value: 1 };
   constructor(color: number, eye: number) {
     const g = build();
     this.mat = probeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, envMapIntensity: 0.9 }, this.cube);
     const inner = this.mat.onBeforeCompile; this.tint.value.set(color);
-    this.mat.onBeforeCompile = (s, r) => { inner.call(this.mat, s, r); s.uniforms.uTint = this.tint; s.uniforms.uFlash = this.flash;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uFlash;').replace('#include <color_fragment>', 'diffuseColor.rgb = min(vColor.r,min(vColor.g,vColor.b))>.9 ? uTint : vColor.rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.,.45,.3)*uFlash + uTint*pow(1.-abs(dot(normalize(vViewPosition), normal)), 3.)*.35;'); };
+    this.mat.onBeforeCompile = (s, r) => { inner.call(this.mat, s, r); s.uniforms.uTint = this.tint; s.uniforms.uFlash = this.flash; s.uniforms.uFar = Robot.far;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uFlash; uniform float uFar;').replace('#include <color_fragment>', 'diffuseColor.rgb = min(vColor.r,min(vColor.g,vColor.b))>.9 ? uTint : vColor.rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.,.45,.3)*uFlash + uTint*pow(1.-abs(dot(normalize(vViewPosition), normal)), 3.)*.35;\n float away = smoothstep(7., 24., length(vViewPosition))*uFar; totalEmissiveRadiance += uTint*away*(.35 + 1.6*pow(1.-abs(dot(normalize(vViewPosition), normal)), 1.5));'); };
     this.mat.customProgramCacheKey = () => 'robot';
     this.gunMat = probeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.6 }, this.cube); this.glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(eye).multiplyScalar(5) });
     const add = (n: string, k: string) => { const m = new THREE.Mesh(g[k], this.mat); this.p[n] = m; this.root.add(m); return m; };

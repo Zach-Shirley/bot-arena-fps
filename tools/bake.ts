@@ -124,7 +124,7 @@ if (!isMainThread) {
   const lm = new Float32Array(S.lm), ok = new Uint8Array(S.ok), vox = new Float32Array(S.vox), probes = new Float32Array(S.probes);
   let texels = 0; for (const p of c.ps) texels += p.tw * p.th;
   console.log(`${id}: ${c.ps.length} patches, ${texels} texels in ${W}x${H}, ${c.def.lamps.length} lamps`);
-  const ws = Array.from({ length: Number(process.env.WORKERS ?? 2) }, () => new Worker(fileURLToPath(import.meta.url), { workerData: S }));
+  const ws = Array.from({ length: Number(process.env.WORKERS ?? 1) }, () => new Worker(fileURLToPath(import.meta.url), { workerData: S }));
   const order = c.ps.map((_, i) => i).sort((a, b) => c.ps[b].tw * c.ps[b].th - c.ps[a].tw * c.ps[a].th);
   const run = (pass: string, list: number[], bounce = 0) => new Promise<void>((done, fail) => {
     let next = 0, busy = 0; const give = (k: Worker) => { if (next < list.length) { busy++; k.postMessage({ pass, i: list[next++], bounce }); } else if (!busy) done(); };
