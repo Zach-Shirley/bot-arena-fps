@@ -5,7 +5,7 @@
  */
 import type { Skill } from '../src/sim/bot/skill.ts';
 import { farm, pct, type Job } from './farm.ts';
-const n = Number(process.argv[2] ?? 24), maps = (process.argv[3] ?? 'steelworks,oldtown').split(',');
+const n = Number(process.argv[2] ?? 24), maps = (process.argv[3] ?? 'steelworks,oldtown,dyeyard').split(',');
 const base: Skill = { react: 0.42, lag: 0.21, lead: 0.55, wobble: 2.0, track: 0.055, flick: 0.18, settle: 0.4, grip: 8, turn: 420, recoil: 0.45, head: 0.12, trigger: 1.5, burst: 0.3, click: 0.22, fov: 100, hear: 0.7, hearErr: 0.2, memory: 6, strafe: 0.55, agile: 0.25, sprint: 1, cover: 0.3, flank: 0.2, search: 0.4, preaim: 0.4, frag: 0.2, team: 0.3, items: 0.3, think: 0.3 };
 const PEOPLE: Record<string, Skill> = {
   newcomer: { ...base, react: 0.62, lag: 0.26, wobble: 3.1, track: 0.08, flick: 0.25, settle: 0.55, grip: 5.5, turn: 260, recoil: 0.15, head: 0.02, trigger: 2.1, strafe: 0.2, agile: 0.05, cover: 0.05, preaim: 0.1, memory: 3, think: 0.45 },

@@ -52,6 +52,16 @@ const P: Record<string, Pat> = {
   rooftile: (x, y) => { const nx = 7, ny = 5, col = Math.floor(x * nx), row = Math.floor(y * ny), u = fr(x * nx), v = fr(y * ny), arc = Math.sin(u * Math.PI), id = lat(col, row, 64, 9), n = fbm(x, y, 14, 4); set(arc * 0.7 + (1 - v) * 0.3, (0.35 + 0.65 * Math.sqrt(arc)) * (0.72 + 0.28 * (1 - v)) * (0.65 + 0.6 * id) * (0.85 + 0.3 * n), 0); },
   slats: (x, y) => { const f = Math.min(Math.min(x, 1 - x) * 1, Math.min(y, 1 - y)), frame = 1 - sm(0.09, 0.1, f), v = fr(y * 13), n = fbm(x, y, 8, 4); set(frame ? 0.95 : 0.2 + 0.7 * v, (frame ? 1 : 0.42 + 0.6 * v) * (0.85 + 0.3 * n), 0); },
   planks: (x, y) => { const nx = 6, col = Math.floor(x * nx), u = fr(x * nx), id = lat(col, 3, 64, 4), gap = sm(0.02, 0.07, Math.min(u, 1 - u)), g = fbm(x * 4 + id, y * 0.5 + id, 8, 4, col % 5), gr = Math.abs(fr(g * 5) - 0.5) * 2, n = fbm(x, y, 5, 4); set(gap * 0.8 + gr * 0.12, (0.3 + 0.7 * gap) * (0.7 + 0.45 * id) * (0.78 + 0.3 * gr) * (0.85 + 0.3 * n), 0.05 - gr * 0.05); },
+  dyedflags: (x, y) => {
+    brickLike(x, y, 6, 7, 0.0035, 0.3, 11, 0.37); const e = R.s, n = fbm(x, y, 7, 4, 50); R.s = 0.5 + 0.5 * e; let r = 0.36 * R.s, g = 0.29 * R.s, b = 0.2 * R.s;
+    // old splashes, soaked into the stone
+    for (const [k, c] of [[60, [0.07, 0.12, 0.3]], [70, [0.42, 0.27, 0.05]], [80, [0.05, 0.22, 0.22]]] as [number, number[]][]) { const t = sm(0.62, 0.7, fbm(x, y, 3, 5, k)) * (0.3 + 0.35 * n); r += (c[0] * R.s - r) * t; g += (c[1] * R.s - g) * t; b += (c[2] * R.s - b) * t; }
+    R.c = [r, g, b];
+  },
+  fabric: (x, y) => { const f = 0.5 + 0.5 * Math.sin(x * 25.13 + fbm(x, y * 0.3, 4, 3) * 3), w = (Math.sin(x * 760) + Math.sin(y * 760)) * 0.02, n = fbm(x, y * 0.5, 5, 4, 3); set(0.4 + 0.3 * f + w, (0.84 + 0.16 * f + w) * (0.82 + 0.34 * n)); },
+  folded: (x, y) => { const u = fr(y * 12 + noise(x, y, 6, 2) * 0.4), g = sm(0, 0.25, Math.min(u, 1 - u)), n = fbm(x, y, 8, 4); set(g * 0.8, (0.5 + 0.5 * g) * (0.82 + 0.34 * n)); },
+  powder: (x, y) => { const n = fbm(x, y, 18, 5), a = fbm(x, y, 4, 3, 9); set(n, (0.75 + 0.3 * n) * (0.88 + 0.24 * a)); },
+  zellige: (x, y) => { const a = Math.floor(x * 6), b = Math.floor(y * 6), id = lat(a, b, 6, 13), u = fr(x * 6), v = fr(y * 6), e = sm(0.02, 0.07, Math.min(Math.min(u, 1 - u), Math.min(v, 1 - v))); set(e * (0.7 + 0.2 * id), (0.4 + 0.6 * e) * (0.6 + 0.6 * id), e > 0.5 ? (id - 0.5) * 0.12 : 0.5); if (e < 0.5) R.c = [0.5, 0.47, 0.4]; else if ((a + b * 2) % 3 === 0) R.c = [0.68 + 0.1 * id, 0.65 + 0.1 * id, 0.57 + 0.1 * id]; },
   stripes: (x, y) => { const s = fr(x * 2) < 0.5 ? 1 : 0, w = (Math.sin(x * 900) + Math.sin(y * 900)) * 0.03; set(0.5 + w, 1 + w); R.c = s ? null : [0.72, 0.66, 0.55]; },
   weave: (x, y) => { const a = Math.floor(x * 8), b = Math.floor(y * 8), o = (a + b) % 2, u = fr(x * 8), v = fr(y * 8), h = o ? Math.sin(u * Math.PI) : Math.sin(v * Math.PI); set(h, 0.4 + 0.7 * h); },
   bark: (x, y) => { const n = fbm(x, y * 0.25, 14, 5), r = Math.abs(n - 0.5) * 4; set(r, 0.5 + 0.8 * r); },

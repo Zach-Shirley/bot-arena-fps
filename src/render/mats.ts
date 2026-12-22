@@ -23,6 +23,9 @@ export const MATS: Record<string, Mat> = {
   soil: m([0.07, 0.045, 0.03], 'concrete', 1, 1, 0, 1), water: m([0.05, 0.16, 0.18], 'plain', 1, 0.06, 0, 0), brass: m([0.55, 0.34, 0.1], 'brushed', 1.5, 0.3, 0.95, 0.5),
   clock: m([0.75, 0.7, 0.6], 'plain', 1, 0.6, 0, 0), lanternglow: m([1, 0.7, 0.4], 'plain', 1, 1, 0, 0, { glow: [7, 3.8, 1.5] }), barrel: m([0.26, 0.14, 0.07], 'staves', 0.8, 0.7, 0, 1.2),
   terracotta: m([0.42, 0.17, 0.09], 'stucco', 1.5, 0.85, 0, 0.5), floortile: m([0.4, 0.3, 0.22], 'checker', 1.2, 0.5, 0, 0.7, { tint: true }), bottle: m([0.1, 0.2, 0.1], 'plain', 1, 0.15, 0, 0, { tint: true }),
+  // dye yard
+  flags: m([0.36, 0.29, 0.2], 'dyedflags', 5, 0.86, 0, 1), cloth: m([0.5, 0.5, 0.5], 'fabric', 1.1, 0.95, 0, 0.6, { tint: true }), bale: m([0.5, 0.5, 0.5], 'folded', 0.8, 0.95, 0, 1.2, { tint: true }),
+  dye: m([0.1, 0.2, 0.4], 'plain', 1, 0.07, 0, 0, { tint: true }), pigment: m([0.5, 0.4, 0.1], 'powder', 0.8, 1, 0, 0.8, { tint: true }), tilework: m([0.2, 0.3, 0.5], 'zellige', 0.6, 0.28, 0, 0.8, { tint: true }),
   // test maps
   grid: m([0.3, 0.3, 0.32], 'grid', 2, 0.9, 0, 0), gridwall: m([0.32, 0.36, 0.42], 'grid', 2, 0.9, 0, 0), gridbox: m([0.5, 0.17, 0.13], 'grid', 1, 0.8, 0, 0),
   clip: m([0, 0, 0], 'plain', 1, 1),

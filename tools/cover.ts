@@ -5,7 +5,7 @@ import { match, play } from './sim.ts';
 setPriority(constants.priority.PRIORITY_LOW);
 const L = +(process.argv[2] ?? 5), N = +(process.argv[3] ?? 10), S = +(process.argv[4] ?? 900);
 const g: Record<string, number[]> = {}, put = (k: string, o: number) => { (g[k] ??= [0, 0, 0])[o]++; }; let deaths = 0, inCover = 0, moving = 0;
-for (const map of ['steelworks', 'oldtown']) for (let i = 0; i < N; i++) {
+for (const map of ['steelworks', 'oldtown', 'dyeyard']) for (let i = 0; i < N; i++) {
   const ep: any[] = [null, null];
   play(match(map, 'duel', S + i * 7, [{ level: L }, { level: L }], { time: 200 }), (w) => {
     for (const e of w.ents) {

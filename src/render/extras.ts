@@ -12,6 +12,7 @@ function leafTexture(kind: number): THREE.Texture {
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, d = Math.random() * 40, L = kind === 1 ? 13 : 19, W = kind === 1 ? 2.4 : kind === 2 ? 8 : 4.6, v = 150 + Math.random() * 105; g.save(); g.rotate(a); g.translate(d, 0); g.rotate((Math.random() - 0.5) * 2); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(0, -W, L, 0); g.quadraticCurveTo(0, W, -L, 0); g.fill(); g.strokeStyle = `rgba(0,0,0,.25)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+const PI = Math.PI;
 interface Leaf { x: number; y: number; z: number; s: number; r: number; g: number; b: number; }
 
 export class Extras {
@@ -30,7 +31,11 @@ export class Extras {
         for (const [a, l, r] of [[0.4, 1.7, 0.13], [2.6, 1.5, 0.12], [4.5, 1.8, 0.13]] as const) { const g = new THREE.CylinderGeometry(r * 0.5, r * 1.3, l, 8); g.translate(0, l / 2, 0); g.rotateZ(0.6); g.rotateY(a); add(g, e.x, e.y + 1.5, e.z, 0x5b4a3a); } { const g = new THREE.CylinderGeometry(0.22, 0.36, 1.9, 10); g.translate(0, 0.95, 0); add(g, e.x, e.y, e.z, 0x5b4a3a); }
         for (let i = 0; i < 13; i++) { const a = i * 2.4, d = i < 4 ? 0.4 : 1.5; blob(0, e.x + Math.cos(a) * d * k, e.y + (3.3 + (i % 3) * 0.42) * 1, e.z + Math.sin(a) * d * k, 0.95 * k, 0.6 * k, 0.95 * k, 60, 0.42, [0x7d8f62, 0x93a377, 0x66784d, 0xa8b389]); }
       } else if (e.kind === 'cypress') { for (let i = 0; i < 14; i++) { const t = i / 13, r = 0.72 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.86)) * k; blob(1, e.x, e.y + 0.6 + t * 6.4 * k, e.z, r, 0.55, r, 58, 0.42, [0x33502f, 0x2a4428, 0x44623a]); } }
-      else if (e.kind === 'shrub') blob(2, e.x, e.y + 0.42 * k, e.z, 0.46 * k, 0.42 * k, 0.46 * k, 70, 0.26, [0x4d6e38, 0x5d8042, 0x3c5a2e]);
+      else if (e.kind === 'palm') {
+        const top = 6.5 * k, lean = 0.5; for (let i = 0; i < 7; i++) { const g = new THREE.CylinderGeometry(0.15 - i * 0.008, 0.19 - i * 0.008, top / 7 + 0.05, 8); g.translate(0, top / 14, 0); add(g, e.x + lean * (i / 7) ** 2 * Math.cos(e.yaw), e.y - 3 + (i * top) / 7, e.z + lean * (i / 7) ** 2 * Math.sin(e.yaw), 0x8a6f4e); }
+        const X = e.x + lean * Math.cos(e.yaw), Y = e.y - 3 + top, Z = e.z + lean * Math.sin(e.yaw);
+        for (let f = 0; f < 15; f++) { const a = f * 2.4, up = 0.9 - (f % 5) * 0.32, L = 2.7 * k; for (let i = 0; i < 26; i++) { const t = (i + 1) / 26, r = L * t, w = 0.36 * Math.sin(PI * Math.min(1, 0.12 + t * 0.85)), side = (i % 2 ? 1 : -1) * w * Math.random(), y = Y + up * r - 0.42 * r * r * 0.62; leaf(1, X + Math.cos(a) * r - Math.sin(a) * side, y - Math.abs(side) * 0.4, Z + Math.sin(a) * r + Math.cos(a) * side, Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3, 0.62, [0x5f8a3a, 0x7aa348, 0x4c7431][i % 3], 0.95); } }
+      } else if (e.kind === 'shrub') blob(2, e.x, e.y + 0.42 * k, e.z, 0.46 * k, 0.42 * k, 0.46 * k, 70, 0.26, [0x4d6e38, 0x5d8042, 0x3c5a2e]);
       else if (e.kind === 'flowers') { const c = Math.cos(e.yaw), s = Math.sin(e.yaw); for (let i = 0; i < 34 * k; i++) { const a = (Math.random() - 0.5) * 1.2 * k, b = (Math.random() - 0.5) * 0.35, x = e.x + a * c + b * s, z = e.z - a * s + b * c, y = e.y + 0.06 + Math.random() * 0.24; leaf(2, x, y, z, 0, 1, 0, 0.24, [0x4d6e38, 0x5d8042][i % 2], 0.7); if (i % 2) leaf(2, x, y + 0.09, z, 0, 1, 0, 0.12, [0xc83246, 0xd8587c, 0xe8c8d0, 0xb82438][i % 4], 1.3); } }
       else if (e.kind === 'hay') { for (let i = 0; i < 26; i++) { const g = new THREE.SphereGeometry(0.13 + Math.random() * 0.12, 7, 5); g.scale(1, 0.75, 1); add(g, e.x + (Math.random() - 0.5) * 0.8 * k, e.y + 0.08 + Math.random() * 0.16, e.z + (Math.random() - 0.5) * 0.8 * k, [0xc9a24d, 0xb98f3e, 0xd9b566][i % 3]); } }
       else if (e.kind === 'fruit') { const hex = [[0xd8452b, 0xc23a26], [0xe39a2c, 0xd98a20], [0x7da23a, 0x93b148], [0xe8cf4a, 0xd9bc34], [0x6a2c4a, 0x5a2440], [0xd86a2a, 0xc85a22]][e.data![0] % 6], c = Math.cos(e.yaw), s = Math.sin(e.yaw); for (let i = 0; i < 15; i++) { const a = -0.17 + (i % 3) * 0.17, b = -0.29 + Math.floor(i / 3) * 0.145, g = new THREE.SphereGeometry(0.07, 9, 7); add(g, e.x + a * c + b * s, e.y + 0.07 + (i % 2) * 0.02, e.z - a * s + b * c, hex[i % 2]); } }
@@ -52,7 +57,7 @@ export class Extras {
     const q = new THREE.Mesh(mergeGeometries(jets)!, m); q.position.set(x, y, z); q.renderOrder = 3; this.group.add(q);
   }
   private sky(map: GameMap): void {
-    const L = map.look, sun = L.sun ? new THREE.Vector3(...L.sun.dir).normalize() : new THREE.Vector3(0, -1, 0), kind = { dusk: 0, plain: 1, hall: 2, night: 2 }[L.sky];
+    const L = map.look, sun = L.sun ? new THREE.Vector3(...L.sun.dir).normalize() : new THREE.Vector3(0, -1, 0), kind = { dusk: 0, plain: 1, hall: 2, night: 2, day: 3 }[L.sky];
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uT: this.time, uSun: { value: sun }, uTop: { value: new THREE.Vector3(...L.skyTop) }, uHor: { value: new THREE.Vector3(...L.skyHorizon) }, uSC: { value: new THREE.Vector3(...(L.sun?.color ?? [0, 0, 0])) }, uK: { value: kind } },
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
       fragmentShader: `varying vec3 vD; uniform vec3 uSun,uTop,uHor,uSC; uniform float uT; uniform int uK;
@@ -64,6 +69,9 @@ export class Extras {
             float a=atan(d.z,d.x); float hill=.045+.05*fbm(vec2(a*2.6,1.))+.012*n(vec2(a*22.,3.)); float land=smoothstep(-.5,.1,d.x+.25);
             if(d.y<hill*land && d.y>-.0) c=mix(vec3(.19,.15,.2),uHor*.7,.38+.2*fbm(vec2(a*9.,d.y*40.)));
             if(d.y<=0.){ vec3 sea=mix(vec3(.1,.17,.24),uHor*.75,exp(d.y*13.)); float w=n(vec2(a*260./(1.-d.y*9.),d.y*900./(1.+-d.y*22.)+uT*.7)); vec2 hz=normalize(d.xz), sz=normalize(uSun.xz); float gl=pow(max(dot(hz,sz),0.),160.); c=sea+uSC*gl*smoothstep(.45,.95,w)*.55; }
+          } else if(uK==3){ c+=uSC*(pow(s,40.)*.05+pow(s,400.)*.3)+uSC*smoothstep(.9995,.9998,s)*4.;
+            if(d.y>.03){ vec2 p=d.xz/(d.y+.16); float k=fbm(p*1.25+uT*.008), k2=fbm((p+uSun.xz*.12)*1.25+uT*.008), e=smoothstep(.5,.68,k)*smoothstep(.03,.2,d.y); vec3 cl=mix(vec3(1.05,1.04,1.02),vec3(.6,.68,.8),clamp((k2-.48)*3.2,0.,1.)); c=mix(c,cl,e*.9); }
+            float a=atan(d.z,d.x), far=.06+.1*fbm(vec2(a*2.2+4.,2.)), near=.02+.055*fbm(vec2(a*4.3,7.)); if(d.y<far) c=mix(uHor*.72,vec3(.42,.5,.66),.55+.3*fbm(vec2(a*14.,d.y*50.))); if(d.y<near) c=mix(vec3(.5,.45,.36),uHor*.8,.35+.25*fbm(vec2(a*20.,d.y*70.)));
           } else if(uK==2){ float k=fbm(d.xz/(y+.15)*1.4+uT*.004); c=mix(c,vec3(.16,.2,.3),smoothstep(.45,.8,k)*.6); }
           gl_FragColor=vec4(c,1.); }` });
     const s = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); s.frustumCulled = false; s.renderOrder = -10; this.group.add(s);

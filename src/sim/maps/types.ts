@@ -22,7 +22,7 @@ export interface Look {
   sun?: { dir: V3; color: V3; soft: number };
   skyTop: V3; skyHorizon: V3; ground: V3;
   fog: number; fogDensity: number; exposure: number; bloom: number;
-  sky: 'dusk' | 'hall' | 'plain' | 'night';
+  sky: 'dusk' | 'hall' | 'plain' | 'night' | 'day';
   sound: 'foundry' | 'town' | 'plain' | 'harbour';
   /** Lightmap texels per metre. */
   density: number;

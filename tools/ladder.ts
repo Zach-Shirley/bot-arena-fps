@@ -1,6 +1,6 @@
 /** Does each bot level beat the one below? Duels to 10, sides swapped by seed. Usage: ladder.ts [duels per pair per map] [maps] [first seed] */
 import { farm, pct, wilson, type Job } from './farm.ts';
-const n = Number(process.argv[2] ?? 30), maps = (process.argv[3] ?? 'steelworks,oldtown').split(','), seed0 = Number(process.argv[4] ?? 1000);
+const n = Number(process.argv[2] ?? 30), maps = (process.argv[3] ?? 'steelworks,oldtown,dyeyard').split(','), seed0 = Number(process.argv[4] ?? 1000);
 const jobs: Job[] = [];
 for (let lo = 1; lo < 5; lo++) for (const map of maps) for (let i = 0; i < n; i++) {
   const who = [{ level: lo + 1 }, { level: lo }]; if (i % 2) who.reverse();
