@@ -60,14 +60,15 @@ export class Game {
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
       w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.paint(); this.hud.reset(); this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
       if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
-      // some browsers refuse to capture the mouse straight after Esc; a click on the view tries again
-      setTimeout(() => { if (this.state === 'play' && !this.ctl.locked && !this.test) this.hud.message('Click to take control', '', 6); }, 700);
+      if (!(await this.grab())) { this.pause(); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
     } finally { this.busy = false; }
   }
   /** Set by the browser tests, which drive the game without a captured mouse. */
   test = false;
   pause(): void { if (this.state !== 'play') return; this.state = 'pause'; this.ctl.release(); this.sound.pause(true); this.ui.pause(this.world); }
-  private async resume(): Promise<void> { this.ui.hideAll(); this.state = 'play'; this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); if (!(await this.ctl.lock()) && !this.test) this.hud.message('Click to take control', '', 6); }
+  /** Browsers refuse to recapture the mouse for about a second after Esc, so keep trying before the match moves again. */
+  private async grab(): Promise<boolean> { for (let i = 0; i < 6; i++) { if (this.ctl.locked || this.test || (await this.ctl.lock())) return true; await new Promise((r) => setTimeout(r, 350)); } return false; }
+  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; const ok = await this.grab(); this.busy = false; if (!ok) { this.ui.message('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue', () => void this.resume()); return; } this.ui.hideAll(); this.state = 'play'; this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
   private async toMenu(): Promise<void> { this.ctl.release(); this.sound.pause(false); this.state = 'load'; await this.attract(); }
   private pick(c: string): void { const e = this.world.ents[this.me], n = /^Digit([1-6])$/.exec(c); if (n && !e.alive) { e.nextPrimary = PRIMARIES[Number(n[1]) - 1]; this.s.weapon = e.nextPrimary; save(this.s); } }
 

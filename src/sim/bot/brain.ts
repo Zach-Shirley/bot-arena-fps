@@ -33,7 +33,7 @@ export class Brain implements Controller {
   // movement state
   way: Way[] = []; private wi = 0; private goalTac = -1;
   private strafe = 0; private strafeTill = 0; private range = 0; private holdTill = 0; private coverTill = 0; private crouchTill = 0; private slideTill = 0; private hopAt = -1;
-  private nextThink = 0; private spotX = 0; private spotZ = 0; private spotT = 0; private jam = 0; private jumpNow = false; private wantMove = false; private peekFrom = -1;
+  private nearWi = -1; private nearD = 0; private nearT = 0; private replanT = 0; private nextThink = 0; private spotX = 0; private spotZ = 0; private spotT = 0; private jam = 0; private jumpNow = false; private wantMove = false; private peekFrom = -1;
   private fragPlan: { yaw: number; pitch: number; till: number } | null = null; private nextFrag = 0;
   private pain: { x: number; y: number; z: number; id: number; at: number } | null = null;
   private lowTill = 0; private wantReload = false;
@@ -541,6 +541,14 @@ export class Brain implements Controller {
       this.way = []; this.wi = 0;
     } else if (this.wi < this.way.length) {
       let p = this.way[this.wi], dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
+      // fell off the route, or circling without getting closer: plan again from here
+      const reach = d + Math.abs(p.y - e.y);
+      if (this.wi !== this.nearWi || reach < this.nearD - 0.25) { this.nearWi = this.wi; this.nearD = reach; this.nearT = t; }
+      const fell = e.grounded && t > this.nearT + 0.15 && ((p.link === JUMP && p.y > e.y + 1.4) || (p.link === 0 && d < 0.9 && p.y > e.y + 1));
+      if ((fell || t - this.nearT > 2.2) && this.goalTac >= 0 && t > this.replanT) {
+        this.replanT = t + 0.8; this.nearWi = -1; const g = this.goalTac; this.goalTac = -1; this.goTo(w, e, g, null);
+        if (this.wi >= this.way.length) return; p = this.way[this.wi]; dx = p.x - e.x; dz = p.z - e.z; d = Math.hypot(dx, dz);
+      }
       const next = this.way[this.wi + 1], tight = next && next.link !== 0 ? 0.28 : 0.5;
       const lev = Math.abs(p.y - e.y) < 0.9, before = this.way[this.wi - 1];
       if (p.link === DROP && e.y > p.y + 0.4 && before && d < 1.2) {

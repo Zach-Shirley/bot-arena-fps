@@ -10,5 +10,17 @@ export const DEFAULT_KEYS: Record<string, string> = { forward: 'KeyW', back: 'Ke
 export const KEY_NAMES: Record<string, string> = { forward: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump', slide: 'Crouch / slide', sprint: 'Sprint (slide if auto sprint is on)', reload: 'Reload', melee: 'Knife', frag: 'Grenade', swap: 'Swap weapon', mute: 'Mute', scores: 'Scoreboard' };
 const KEY = 'bot-arena-fps:settings';
 const base: Settings = { sens: 2, adsSens: 1, fov: 100, invert: false, autoSprint: true, toggleAds: false, bob: 1, master: 0.7, effects: 1, ambience: 0.6, muted: false, quality: 'high', fps: 72, enemy: 'red', damage: true, radar: true, showFps: false, keys: { ...DEFAULT_KEYS }, mode: 'ffa', map: 'steelworks', level: 2, weapon: 'rifle', matched: 2.5, name: 'You' };
-export function load(): Settings { try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...base, ...s, keys: { ...DEFAULT_KEYS, ...(s.keys ?? {}) } }; } catch { return { ...base, keys: { ...DEFAULT_KEYS } }; } }
+const ALLOWED: Partial<Record<keyof Settings, unknown[]>> = { quality: ['low', 'medium', 'high'], fps: [60, 72, 120, 144], enemy: ['red', 'orange', 'magenta', 'green'], mode: ['ffa', 'tdm', 'koth', 'duel', 'practice'], map: ['steelworks', 'oldtown', 'yard', 'range'], level: [0, 1, 2, 3, 4, 5], weapon: ['rifle', 'smg', 'shotgun', 'burst', 'sniper', 'launcher'] };
+const RANGE: Partial<Record<keyof Settings, [number, number]>> = { sens: [0.1, 8], adsSens: [0.3, 2], fov: [75, 120], bob: [0, 1], master: [0, 1], effects: [0, 1], ambience: [0, 1], matched: [1, 5] };
+/** Reads the saved settings. Anything missing, of the wrong kind or out of range falls back to the default. */
+export function load(): Settings {
+  const out: Settings = { ...base, keys: { ...DEFAULT_KEYS } }, o = out as unknown as Record<string, unknown>; let s: Record<string, unknown> = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { return out; }
+  for (const k of Object.keys(base) as (keyof Settings)[]) {
+    const v = s[k], r = RANGE[k]; if (k === 'keys' || typeof v !== typeof base[k]) continue;
+    if (ALLOWED[k] ? ALLOWED[k].includes(v) : r ? Number.isFinite(v) && (v as number) >= r[0] && (v as number) <= r[1] : true) o[k] = v;
+  }
+  const keys = s.keys as Record<string, unknown> | undefined; if (keys && typeof keys === 'object') for (const k in DEFAULT_KEYS) if (typeof keys[k] === 'string') out.keys[k] = keys[k];
+  return out;
+}
 export function save(s: Settings): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private window: settings last until the tab closes */ } }

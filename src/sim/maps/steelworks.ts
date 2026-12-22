@@ -113,7 +113,7 @@ export function steelworks(): MapDef {
     const E = -Math.PI / 2;
     b.spawn(-21, -10.8, E).spawn(-21, -1, E).spawn(-21, 3.6, E).spawn(-21, 10.8, E);
     b.spawn(-18.4, 7.6, Math.PI).spawn(-18.4, -5, 0);
-    b.spawn(-14.9, -7.5, E).spawn(-14.4, 11.6, E).spawn(-9.8, -12.4, E).spawn(-7.4, 14.2, E);
+    b.spawn(-14.9, -7.5, E).spawn(-17.8, 13.6, E).spawn(-9.8, -12.4, E).spawn(-7.4, 14.2, E);
     b.pickup(0, -3.15, 1.1, 40);
   });
 
