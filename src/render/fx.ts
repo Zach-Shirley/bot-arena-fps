@@ -1,0 +1,80 @@
+/** Short-lived effects: sparks, dust, smoke, tracers, bullet marks, contact shadows and two shared flash lights. */
+import * as THREE from 'three';
+
+const MAX = 1400;
+const canvasTex = (n: number, f: (g: CanvasRenderingContext2D, n: number) => void) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d')!, n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+export class Fx {
+  group = new THREE.Group();
+  private n = 0; private pos = new Float32Array(MAX * 3); private col = new Float32Array(MAX * 4); private size = new Float32Array(MAX); private kind = new Float32Array(MAX);
+  private v = new Float32Array(MAX * 3); private life = new Float32Array(MAX); private max = new Float32Array(MAX); private grow = new Float32Array(MAX); private grav = new Float32Array(MAX); private drag = new Float32Array(MAX); private a0 = new Float32Array(MAX); private floor = new Float32Array(MAX);
+  private pts: THREE.Points; private mat: THREE.ShaderMaterial;
+  private tracers: THREE.InstancedMesh; private tr: { a: THREE.Vector3; d: THREE.Vector3; len: number; t: number; c: THREE.Color }[] = [];
+  private marks: THREE.InstancedMesh; private markN = 0; private scorch: THREE.InstancedMesh; private scorchN = 0; private blobs: THREE.InstancedMesh;
+  lights: THREE.PointLight[] = []; private lt: number[] = [0, 0, 0]; private lp: number[] = [0, 0, 0]; private li = 0;
+  scale = 1;
+  constructor() {
+    const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', this.pos, 3], ['color', this.col, 4], ['size', this.size, 1], ['kind', this.kind, 1]] as const) { const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); }
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uH: { value: 800 } },
+      vertexShader: 'attribute vec4 color; attribute float size, kind; varying vec4 vC; varying float vK; uniform float uH; void main(){ vC=color; vK=kind; vec4 p=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*p; gl_PointSize=clamp(size*uH*projectionMatrix[1][1]*.5/-p.z,1.,420.); }',
+      // kind 0: glowing dot (additive), 1: soft smoke, 2: hard chip
+      fragmentShader: 'varying vec4 vC; varying float vK; float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);} float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);} void main(){ vec2 q=gl_PointCoord*2.-1.; float d=dot(q,q); if(d>1.) discard; if(vK<.5){ float a=pow(1.-d,2.)*vC.a; gl_FragColor=vec4(vC.rgb*a,a*.15); } else if(vK<1.5){ float s=n(q*2.2+vC.a*3.)*.6+n(q*5.)*.4; float a=smoothstep(1.,.1,d+s*.55-.2)*vC.a; gl_FragColor=vec4(vC.rgb*(.75+.4*s)*a,a); } else { float a=vC.a; gl_FragColor=vec4(vC.rgb*a,a); }\n#include <colorspace_fragment>\n}' });
+    this.pts = new THREE.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; this.group.add(this.pts);
+    const tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI / 2); const tg2 = tg.clone(); tg2.rotateZ(Math.PI / 2); const both = new THREE.BufferGeometry(); const pa = [...(tg.toNonIndexed().attributes.position.array as Float32Array), ...(tg2.toNonIndexed().attributes.position.array as Float32Array)]; both.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3));
+    this.tracers = new THREE.InstancedMesh(both, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 48); this.tracers.frustumCulled = false; this.tracers.count = 0; this.tracers.setColorAt(0, new THREE.Color(1, 1, 1)); this.group.add(this.tracers);
+    const hole = canvasTex(64, (c, n) => { const r = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(4,4,4,1)'); r.addColorStop(0.28, 'rgba(10,9,8,.95)'); r.addColorStop(0.42, 'rgba(60,55,50,.6)'); r.addColorStop(0.7, 'rgba(30,28,26,.22)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, n, n); });
+    const burn = canvasTex(128, (c, n) => { for (let i = 0; i < 70; i++) { const a = Math.random() * 6.28, d = Math.random() * n * 0.24, r = n * (0.1 + Math.random() * 0.16), x = n / 2 + Math.cos(a) * d, y = n / 2 + Math.sin(a) * d, q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(6,5,4,.22)'); q.addColorStop(1, 'rgba(6,5,4,0)'); c.fillStyle = q; c.fillRect(0, 0, n, n); } });
+    const soft = canvasTex(64, (c, n) => { const r = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(0,0,0,.72)'); r.addColorStop(0.45, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, n, n); });
+    const dec = (t: THREE.Texture, n: number) => { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n); m.frustumCulled = false; m.count = 0; m.renderOrder = 1; this.group.add(m); return m; };
+    this.marks = dec(hole, 160); this.scorch = dec(burn, 16); this.blobs = dec(soft, 16);
+    for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffb060, 0, 11, 2); this.lights.push(l); this.group.add(l); }
+  }
+  private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, g: number, b: number, a: number, size: number, life: number, kind: number, grow = 0, grav = 0, drag = 0, floor = -99): void {
+    let i = this.n; if (i >= MAX) i = Math.floor(Math.random() * MAX); else this.n++;
+    this.pos.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.col.set([r, g, b, a], i * 4); this.size[i] = size; this.life[i] = this.max[i] = life; this.kind[i] = kind; this.grow[i] = grow; this.grav[i] = grav; this.drag[i] = drag; this.a0[i] = a; this.floor[i] = floor;
+  }
+  flash(x: number, y: number, z: number, power: number, time: number, color = 0xffa850): void { const i = this.li = (this.li + 1) % this.lights.length, l = this.lights[i]; l.position.set(x, y, z); l.color.set(color); this.lt[i] = time; this.lp[i] = power; l.userData.t = time; }
+  sparks(x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, sp: number, r = 1, g = 0.6, b = 0.2): void { n = Math.round(n * this.scale); for (let i = 0; i < n; i++) { const s = sp * (0.3 + Math.random()), k = 0.75; this.spawn(x, y, z, (nx + (Math.random() - 0.5) * 2 * k) * s, (ny + (Math.random() - 0.3) * k) * s, (nz + (Math.random() - 0.5) * 2 * k) * s, r * 5, g * 5, b * 5, 1, 0.022 + Math.random() * 0.03, 0.15 + Math.random() * 0.35, 0, 0, 11, 1); } }
+  dust(x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, c: [number, number, number], size = 0.16): void { n = Math.ceil(n * this.scale); for (let i = 0; i < n; i++) this.spawn(x, y, z, nx * (0.5 + Math.random()) + (Math.random() - 0.5) * 0.7, ny * (0.5 + Math.random()) + Math.random() * 0.5, nz * (0.5 + Math.random()) + (Math.random() - 0.5) * 0.7, c[0], c[1], c[2], 0.34, size, 0.45 + Math.random() * 0.5, 1, 0.75, -0.3, 2.5); }
+  chips(x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, c: [number, number, number]): void { n = Math.round(n * this.scale); for (let i = 0; i < n; i++) { const s = 1.2 + Math.random() * 2.6; this.spawn(x, y, z, (nx + Math.random() - 0.5) * s, (ny + Math.random() * 0.8) * s, (nz + Math.random() - 0.5) * s, c[0], c[1], c[2], 1, 0.012 + Math.random() * 0.02, 0.4 + Math.random() * 0.4, 2, 0, 12, 0.5); } }
+  casing(x: number, y: number, z: number, vx: number, vy: number, vz: number, floor: number): void { this.spawn(x, y, z, vx, vy, vz, 0.75, 0.48, 0.14, 1, 0.02, 0.9, 2, 0, 12, 0, floor); }
+  tracer(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Color): void { const d = b.clone().sub(a), l = d.length(); if (l < 1.5) return; if (this.tr.length > 46) this.tr.shift(); this.tr.push({ a: a.clone(), d: d.divideScalar(l), len: l, t: 0, c }); }
+  private plane(m: THREE.InstancedMesh, i: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number, spin: number): void { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(nx, ny, nz)); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), spin)); m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 0.008, y + ny * 0.008, z + nz * 0.008), q, new THREE.Vector3(s, s, s))); m.instanceMatrix.needsUpdate = true; m.count = Math.max(m.count, i + 1); }
+  mark(x: number, y: number, z: number, nx: number, ny: number, nz: number, s: number): void { this.plane(this.marks, this.markN++ % 160, x, y, z, nx, ny, nz, s, Math.random() * 6); }
+  impact(x: number, y: number, z: number, nx: number, ny: number, nz: number, mat: string | undefined, heavy: boolean): void {
+    const metal = /steel|plate|grate|panel|crate|drum|beam|coil|furnace|corrugated|rail|pipe|slab|iron|brass/.test(mat ?? ''), wood = /wood|barrel|door|bark/.test(mat ?? '');
+    this.mark(x, y, z, nx, ny, nz, (metal ? 0.075 : 0.1) * (heavy ? 1.5 : 1));
+    if (metal) this.sparks(x, y, z, nx, ny, nz, heavy ? 9 : 5, 4.5); else { const c: [number, number, number] = wood ? [0.3, 0.19, 0.1] : [0.5, 0.45, 0.4]; this.dust(x, y, z, nx, ny, nz, 2, c, 0.12); this.chips(x, y, z, nx, ny, nz, 3, c); if (Math.random() < 0.3) this.sparks(x, y, z, nx, ny, nz, 2, 3); }
+  }
+  boom(x: number, y: number, z: number, r: number, floor: number): void {
+    this.flash(x, y + 0.5, z, 260, 0.28, 0xff9040); this.spawn(x, y + 0.2, z, 0, 0, 0, 9, 5, 2, 1, r * 0.75, 0.09, 0, 1.5);
+    for (let i = 0; i < 12; i++) { const a = Math.random() * 6.28, s = 1 + Math.random() * 3.5; this.spawn(x, y + 0.2, z, Math.cos(a) * s, Math.random() * 3.2, Math.sin(a) * s, 4.5, 1.5, 0.35, 1, 0.5 + Math.random() * 0.6, 0.16 + Math.random() * 0.2, 0, 1.6, 0, 3); }
+    for (let i = 0; i < 15 * this.scale; i++) { const a = Math.random() * 6.28, s = 0.8 + Math.random() * 3.4, g = 0.05 + Math.random() * 0.08; this.spawn(x, y + 0.25, z, Math.cos(a) * s, 0.7 + Math.random() * 1.7, Math.sin(a) * s, g * 1.1, g, g * 0.92, 0.6, 0.6 + Math.random() * 0.5, 0.8 + Math.random() * 1.1, 1, 1.1, -0.5, 2.4); }
+    this.sparks(x, y + 0.1, z, 0, 0.7, 0, 34, 10); this.chips(x, y + 0.1, z, 0, 0.8, 0, 14, [0.16, 0.14, 0.13]);
+    if (floor > y - 1) this.plane(this.scorch, this.scorchN++ % 16, x, floor, z, 0, 1, 0, 2.6, Math.random() * 6);
+  }
+  wreck(x: number, y: number, z: number, dx: number, dz: number): void { this.sparks(x, y + 1.1, z, dx * 0.4, 0.5, dz * 0.4, 26, 5.5); this.flash(x, y + 1.2, z, 26, 0.12, 0xffb070); for (let i = 0; i < 5; i++) this.spawn(x, y + 0.9 + Math.random() * 0.5, z, (Math.random() - 0.5) * 1.6, Math.random(), (Math.random() - 0.5) * 1.6, 0.06, 0.055, 0.052, 0.5, 0.4, 0.7 + Math.random() * 0.4, 1, 0.9, -0.6, 2.5); }
+  ember(x: number, y: number, z: number): void { this.spawn(x, y, z, (Math.random() - 0.5) * 0.7, 0.5 + Math.random() * 0.8, (Math.random() - 0.5) * 0.7, 4, 1.2, 0.25, 0.9, 0.018 + Math.random() * 0.016, 2.5 + Math.random() * 2.5, 0, 0, -0.12, 0.25); }
+  drip(x: number, y: number, z: number, vx: number, vy: number, vz: number, floor: number): void { this.spawn(x, y, z, vx, vy, vz, 0.75, 0.72, 0.68, 0.5, 0.03, 1.1, 0, 0.0, 7, 0, floor); }
+  shadows(list: { x: number; y: number; z: number; s: number }[]): void { let i = 0; for (const b of list) if (i < 16) this.plane(this.blobs, i++, b.x, b.y, b.z, 0, 1, 0, b.s, 0); this.blobs.count = i; }
+  clear(): void { this.n = 0; this.tr = []; this.markN = this.scorchN = 0; this.marks.count = this.scorch.count = 0; }
+
+  update(dt: number, height: number, cam: THREE.Vector3): void {
+    this.mat.uniforms.uH.value = height;
+    for (let i = 0; i < this.n; i++) {
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { const l = --this.n; if (l !== i) { for (const [a, k] of [[this.pos, 3], [this.v, 3], [this.col, 4], [this.size, 1], [this.kind, 1], [this.life, 1], [this.max, 1], [this.grow, 1], [this.grav, 1], [this.drag, 1], [this.a0, 1], [this.floor, 1]] as const) for (let q = 0; q < k; q++) a[i * k + q] = a[l * k + q]; } i--; continue; }
+      const o = i * 3, d = Math.exp(-this.drag[i] * dt); this.v[o] *= d; this.v[o + 2] *= d; this.v[o + 1] = this.v[o + 1] * d - this.grav[i] * dt;
+      this.pos[o] += this.v[o] * dt; this.pos[o + 1] += this.v[o + 1] * dt; this.pos[o + 2] += this.v[o + 2] * dt;
+      if (this.pos[o + 1] < this.floor[i]) { if (this.kind[i] === 0) { this.life[i] = 0.001; } this.pos[o + 1] = this.floor[i] + 0.005; this.v[o + 1] *= -0.4; this.v[o] *= 0.5; this.v[o + 2] *= 0.5; }
+      this.size[i] += this.grow[i] * dt; const t = this.life[i] / this.max[i]; this.col[i * 4 + 3] = this.a0[i] * (this.kind[i] === 1 ? t : Math.min(1, t * 2.5));
+    }
+    const g = this.pts.geometry; g.setDrawRange(0, this.n); for (const k of ['position', 'color', 'size', 'kind']) (g.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
+    let k = 0; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), F = new THREE.Vector3(0, 0, -1);
+    for (let i = this.tr.length - 1; i >= 0; i--) {
+      const t = this.tr[i]; t.t += dt; const head = Math.min(t.len, t.t * 260 + 3), tail = Math.max(0, head - 7 - t.t * 20); if (tail >= t.len - 0.2 || t.t > 0.6) { this.tr.splice(i, 1); continue; }
+      const mid = (head + tail) / 2, p = t.a.clone().addScaledVector(t.d, mid), w = 0.012 + Math.min(0.03, p.distanceTo(cam) * 0.0011); q.setFromUnitVectors(F, t.d); m.compose(p, q, new THREE.Vector3(w, w, Math.max(0.1, head - tail))); this.tracers.setMatrixAt(k, m); this.tracers.setColorAt(k, t.c); k++;
+    }
+    this.tracers.count = k; this.tracers.instanceMatrix.needsUpdate = true; if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
+    this.lights.forEach((l, i) => { this.lt[i] = Math.max(0, this.lt[i] - dt); l.intensity = this.lt[i] > 0 ? this.lp[i] * (this.lt[i] / l.userData.t) ** 1.5 : 0; });
+  }
+}
