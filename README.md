@@ -32,7 +32,7 @@ A bot plays through the same body, inputs and rules as you do. It never reads yo
 - **Hearing** gives a rough position for steps, shots and reloads. Crouched steps are silent.
 - **Memory**: when it loses you, it keeps a spreading map of where you could have gone and searches the likely places.
 - **Aim** is a hand on a mouse: it has speed, overshoot, wobble, tracking lag and recoil it has to pull against.
-- **Reading the fight**: it estimates your health only from the hits it has landed, chases you when you should be weak, sidesteps towards a corner when it is losing, falls back to heal only once you have lost sight of it, and remembers over a match where you like to fight.
+- **Reading the fight**: it estimates your health only from the hits it has landed, chases you when you should be weak, sidesteps towards a corner when it is losing, falls back to heal only once you have lost sight of it, picks up armour on the way if you can't see it go, and remembers over a match where you like to fight.
 - **Decisions**: hold, chase, flank, fall back to cover, reload somewhere safe, throw a grenade, contest the zone. Better levels weigh these more often and more carefully.
 
 Everything is in [`src/sim/bot`](src/sim/bot). The simulation has no graphics in it and runs from a seed, so thousands of matches can be played without a screen.
@@ -55,42 +55,42 @@ Every key except pause can be changed in Settings.
 
 Measured on the simulation with fresh random seeds.
 
-**Each level beats the one below.** First to ten kills, 80 duels per pair on Steelworks and Old Town together, and 40 per pair on Dye Yard:
+**Each level beats the one below.** First to ten kills, 60 duels per pair on each of the three main maps:
 
-| | Duels won | Share of kills | Dye Yard: duels won | Dye Yard: share of kills |
-|---|---|---|---|---|
-| Level 2 over 1 | 100% | 86% | 100% | 89% |
-| Level 3 over 2 | 98% | 72% | 98% | 75% |
-| Level 4 over 3 | 100% | 73% | 95% | 74% |
-| Level 5 over 4 | 100% | 82% | 100% | 80% |
+| | Duels won | Share of kills | Lowest on any map |
+|---|---|---|---|
+| Level 2 over 1 | 99% | 86% | 98% of duels |
+| Level 3 over 2 | 97% | 72% | 97% of duels |
+| Level 4 over 3 | 99% | 75% | 98% of duels |
+| Level 5 over 4 | 100% | 81% | 100% of duels |
 
 **Estimated difficulty for people.** These are scripted stand-ins with assumed human reaction times and aim, not real players, so read them as a rough guide. Share of kills over 24 duels each (duels won in brackets), on Steelworks and Old Town:
 
 | | L1 | L2 | L3 | L4 | L5 |
 |---|---|---|---|---|---|
-| Newcomer | 78% (100%) | 30% (4%) | 13% (0%) | 4% (0%) | 1% (0%) |
-| Casual | 85% (100%) | 52% (50%) | 25% (0%) | 8% (0%) | 1% (0%) |
-| Moderate | 91% (100%) | 64% (92%) | 38% (13%) | 20% (0%) | 4% (0%) |
-| Good | 94% (100%) | 81% (100%) | 61% (92%) | 34% (8%) | 13% (0%) |
-| Strong | 100% (100%) | 90% (100%) | 83% (100%) | 59% (83%) | 27% (4%) |
-| Expert | 98% (100%) | 91% (100%) | 85% (100%) | 75% (100%) | 40% (25%) |
+| Newcomer | 75% (100%) | 31% (8%) | 12% (0%) | 7% (0%) | 2% (0%) |
+| Casual | 85% (100%) | 52% (58%) | 25% (0%) | 8% (0%) | 4% (0%) |
+| Moderate | 92% (100%) | 59% (83%) | 37% (8%) | 20% (0%) | 7% (0%) |
+| Good | 97% (100%) | 80% (100%) | 62% (83%) | 34% (4%) | 17% (0%) |
+| Strong | 96% (100%) | 93% (100%) | 78% (100%) | 52% (63%) | 26% (4%) |
+| Expert | 98% (100%) | 95% (100%) | 89% (100%) | 77% (100%) | 43% (33%) |
 
 And on Dye Yard:
 
 | | L1 | L2 | L3 | L4 | L5 |
 |---|---|---|---|---|---|
-| Newcomer | 79% (100%) | 29% (0%) | 13% (0%) | 3% (0%) | 2% (0%) |
-| Casual | 87% (100%) | 49% (50%) | 27% (4%) | 6% (0%) | 4% (0%) |
-| Moderate | 92% (100%) | 65% (100%) | 42% (21%) | 16% (0%) | 4% (0%) |
-| Good | 96% (100%) | 80% (100%) | 62% (83%) | 34% (13%) | 7% (0%) |
-| Strong | 98% (100%) | 89% (100%) | 79% (100%) | 60% (75%) | 21% (0%) |
-| Expert | 98% (100%) | 94% (100%) | 92% (100%) | 75% (100%) | 38% (8%) |
+| Newcomer | 76% (100%) | 28% (0%) | 14% (0%) | 5% (0%) | 2% (0%) |
+| Casual | 87% (100%) | 52% (67%) | 25% (0%) | 10% (0%) | 3% (0%) |
+| Moderate | 92% (100%) | 67% (96%) | 46% (29%) | 17% (0%) | 5% (0%) |
+| Good | 96% (100%) | 85% (100%) | 61% (88%) | 34% (17%) | 11% (0%) |
+| Strong | 99% (100%) | 94% (100%) | 84% (100%) | 55% (67%) | 28% (4%) |
+| Expert | 99% (100%) | 96% (100%) | 95% (100%) | 73% (100%) | 37% (17%) |
 
-**Fights come quickly.** With eight level 4 bots in team deathmatch, someone is killed every 1.4 seconds on Steelworks, 1.5 on Dye Yard and 1.6 in Old Town, and the usual wait before a player's next exchange of shots is 2.4 to 3.1 seconds.
+**Fights come quickly.** With eight level 4 bots in team deathmatch, someone is killed every 1.4 seconds on Steelworks, 1.5 on Dye Yard and 1.6 in Old Town, and the usual wait before a player's next exchange of shots is 2.5 to 3.1 seconds.
 
-**No side has a clear advantage.** Between equal level 4 bots, one side won 60% of 80 team deathmatches on Steelworks, 45% of 100 in Old Town and 55% of 60 on Dye Yard. In king of the hill it was 50% of 24 on Steelworks and 48% of 60 on Dye Yard. All are within chance, though a small edge can't be ruled out from this many matches.
+**No side has a clear advantage.** Between equal level 4 bots, one side won 54% of 140 team deathmatches on Steelworks, 45% of 60 in Old Town and 54% of 160 on Dye Yard. In king of the hill it was 57%, 60% and 52% of 60 each. All are within chance, though a small edge can't be ruled out from this many matches.
 
-**Bots find their way.** Bots walked to every point on every map in random order over many seeds: 12,414 trips on the first maps and 8,025 on Dye Yard, none failed. The longest any bot stood still while trying to move, in any test, was 2.4 seconds.
+**Bots find their way.** Bots walked to every point on every map in random order over many seeds: 12,732 trips on the three main maps in the current version, none failed. The longest any bot stood still while trying to move, in any test, was 2.4 seconds.
 
 **Enemies can be picked out at range.** A test draws a robot at real sight lines and compares its colours with what is behind it. At 10 to 34 metres, 0% to 4% of enemies are hard to see on Steelworks and none of the 64 tested on Dye Yard. The light that does this is drawn on the robot itself, so it does not show through cover.
 
@@ -102,7 +102,6 @@ The game itself was tested in Chrome on Windows with an automated player: full m
 - Not tested in Safari or Firefox, or on a real phone.
 - No online play.
 - Steelworks is small and crowded: with level 4 bots, 4% to 8% of lives end within 2.5 seconds of respawning. The worst spawn points reach 14%, and 13% on Dye Yard.
-- On Dye Yard, bots make little use of the pigment stores and the lanes beside the workshops.
 - Speed was measured on an Intel UHD chip only: about 60 frames a second on Steelworks and Old Town and about 50 on Dye Yard, at 1920x1080 on medium quality, when nothing else is using the chip. Other programs using it can halve that. Sharpness and quality drop by themselves if the game runs slowly.
 - The first load generates textures and compiles shaders, which takes several seconds on slower machines.
 
@@ -117,7 +116,7 @@ npm run build      # production files in dist/
 npm test           # quick checks, about a minute
 ```
 
-Longer tools: `tools/ladder.ts` (levels), `tools/fair.ts` (sides and spawns), `tools/player.ts` (difficulty estimate), `tools/deaths.ts` and `tools/cover.ts` (how bots die), `tools/heat.ts` (where and how often fights happen), `tools/seen.ts` (how well enemies stand out), `tools/versus.ts` and `tools/cost.ts` (frame cost), `tools/flicker.ts` (overlapping surfaces), `tools/sweep.sh` (walking every map), `tools/browser.ts` (the game in a real browser) and `tools/bake.ts` (map lighting).
+Longer tools: `tools/ladder.ts` (levels), `tools/fair.ts` (sides and spawns), `tools/player.ts` (difficulty estimate), `tools/deaths.ts` and `tools/cover.ts` (how bots die), `tools/heat.ts` (where and how often fights happen), `tools/seen.ts` (how well enemies stand out), `tools/versus.ts` and `tools/cost.ts` (frame cost), `tools/stall.ts` (stand-offs), `tools/flicker.ts` (overlapping surfaces), `tools/sweep.sh` (walking every map), `tools/browser.ts` (the game in a real browser) and `tools/bake.ts` (map lighting).
 
 ## How it was made
 

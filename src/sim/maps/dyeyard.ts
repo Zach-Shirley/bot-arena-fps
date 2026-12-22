@@ -14,7 +14,7 @@ export function dyeYard(): MapDef {
     own = side ? SAFFRON : INDIGO; flip = side === 1;
     town(b, side); workshop(b); store(b); yard(b); middle(b);
     b.spawn(-19.6, -12.4, E).spawn(-19.6, -8.4, E).spawn(-19.6, -3.6, E).spawn(-19.6, 1, E).spawn(-19.6, 5.6, E).spawn(-19.6, 12, E).spawn(-17, -1.6, E).spawn(-12.8, 13.2, E).spawn(-14.4, -9.4, E).spawn(-18.2, 7, E);
-    b.zone(0, -9.6, 3.6, 3); b.pickup(0, -12.8, 0, 40);
+    b.zone(0, -9.6, 3.6, 3); b.pickup(-9.4, 13, 0, 60); b.pickup(-11.6, -13.2, 0, 60);
   });
   tower(b);
   b.pickup(1.5, 1.5, 3.2, 60);

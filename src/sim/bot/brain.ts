@@ -16,7 +16,9 @@ interface Belief {
   aware: number; los: boolean; noticed: boolean; since: number;
   headOnly: boolean; luck: number;
 }
-export type Plan = 'roam' | 'fight' | 'cover' | 'hold' | 'hunt' | 'zone' | 'item' | 'dodge';
+/** How strongly a flanking bot avoids open ground, against walking distance. */
+const GO_ROUND = 7;
+export type Plan = 'roam' | 'fight' | 'cover' | 'hold' | 'hunt' | 'zone' | 'item' | 'dodge' | 'close';
 
 export interface Traits { bold: number; weapon: WeaponId | null; }
 
@@ -36,7 +38,8 @@ export class Brain implements Controller {
   private nearWi = -1; private nearD = 0; private nearT = 0; private replanT = 0; private nextThink = 0; private spotX = 0; private spotZ = 0; private spotT = 0; private jam = 0; private jumpNow = false; private wantMove = false; private peekFrom = -1;
   private fragPlan: { yaw: number; pitch: number; till: number } | null = null; private nextFrag = 0;
   private pain: { x: number; y: number; z: number; id: number; at: number } | null = null;
-  private lowTill = 0; private wantReload = false;
+  /** Seconds spent wanting to get closer without being able to. */
+  private held = 0; private lowTill = 0; private wantReload = false;
   // where the hunted enemy could have got to since it was last seen
   private prob: Float32Array | null = null; private tmp: Float32Array | null = null; private probFor = -1; private probT = 0;
   private danger: Float32Array | null = null;
@@ -220,6 +223,21 @@ export class Brain implements Controller {
     for (let a = 0; a < T; a++) d[a] = n.see[from * T + a] ? amount : 0;
     return d;
   }
+  /** Costs for going round: stay out of the enemy's likely view, and prefer indoor and side routes to open ground. */
+  private quiet(w: World, from: number, amount: number): Float32Array {
+    const n = w.map.nav, d = from >= 0 ? this.setDanger(w, from, amount) : (this.danger ??= new Float32Array(n.tn)).fill(0);
+    for (let a = 0; a < n.tn; a++) d[a] += n.open[a] * GO_ROUND;
+    return d;
+  }
+  /** Armour that is ready, close, and out of the enemy's sight: a better place to recover than the nearest wall. */
+  private refuge(w: World, e: Ent, from: number): number {
+    const n = w.map.nav; let best = -1, bs = 22;
+    w.pickups.forEach((q, i) => {
+      if (!q.ready) return; const p = w.map.pickups[i], a = n.tacAt(p.x, p.y, p.z), d = Math.hypot(p.x - e.x, p.z - e.z) + Math.abs(p.y - e.y) * 2;
+      if (!n.see[from * n.tn + a] && d < bs && Math.hypot(p.x - n.tx[from], p.z - n.tz[from]) > d * 0.8) { bs = d; best = i; }
+    });
+    return best;
+  }
   private goTo(w: World, e: Ent, tac: number, danger: Float32Array | null): boolean {
     const n = w.map.nav;
     if (tac === this.goalTac && this.wi < this.way.length) return true;
@@ -283,6 +301,8 @@ export class Brain implements Controller {
       this.lowTill = t + 1.2;
       const winning = this.guessHp(w, b.id) < 40 && !empty; // finish the job
       if (r.chance(s.cover) && !(winning && r.chance(this.bold))) {
+        const q = e.shield < 50 && r.chance(s.items) ? this.refuge(w, e, bt) : -1, p = w.map.pickups[q];
+        if (q >= 0) { this.goalTac = -1; if (this.goTo(w, e, n.tacAt(p.x, p.y, p.z), this.setDanger(w, bt, 2.2))) { this.way.push({ x: p.x, y: p.y, z: p.z, link: 0 }); this.plan = 'cover'; this.coverTill = t + 8; this.peekFrom = n.tacAt(e.x, e.y, e.z); return; } }
         const c = this.findCover(w, e, bt, 15);
         if (c >= 0) { this.goalTac = -1; this.goTo(w, e, c, this.setDanger(w, bt, 2.2)); this.plan = 'cover'; this.coverTill = t + 5.5; this.peekFrom = n.tacAt(e.x, e.y, e.z); return; }
       }
@@ -294,6 +314,9 @@ export class Brain implements Controller {
     }
 
     if (sees && b) {
+      // too far away and the straight way is blocked by a drop or a wall: take the route round instead of waiting
+      if (this.plan === 'close' && !this.arrived && this.dist(e, b) > wp.best[1]) return;
+      if (this.plan === 'fight' && this.held > 1 && this.dist(e, b) > wp.best[1]) { this.held = 0; this.goalTac = -1; if (this.goTo(w, e, bt, null)) { this.plan = 'close'; return; } }
       this.plan = 'fight'; this.way = []; this.goalTac = -1;
       this.pickStrafe(w, e, b);
       return;
@@ -312,7 +335,7 @@ export class Brain implements Controller {
           this.plan = 'zone'; return;
         }
       } else if (!inside && (mates < 3 || w.zoneContestedNow) && r.chance(keen)) {
-        if (this.plan !== 'zone' || this.arrived) { this.goTo(w, e, this.zoneSpot(w, z), b && r.chance(s.flank) ? this.setDanger(w, bt, 1.2) : null); }
+        if (this.plan !== 'zone' || this.arrived) { this.goTo(w, e, this.zoneSpot(w, z), r.chance(s.flank) ? this.quiet(w, b ? bt : -1, 1.2) : null); }
         this.plan = 'zone'; return;
       }
     }
@@ -345,7 +368,7 @@ export class Brain implements Controller {
         if (this.arrived && Math.hypot(n.tx[goal] - e.x, n.tz[goal] - e.z) < 1.6) { // already there: nobody home
           if (s.search < 0.3 || age > s.memory * 0.7) b.t = -99;
         }
-        this.goTo(w, e, goal, sneaky ? this.setDanger(w, guess, 1.6) : null);
+        this.goTo(w, e, goal, sneaky ? this.quiet(w, guess, 1.6) : null);
       }
       return;
     }
@@ -362,7 +385,7 @@ export class Brain implements Controller {
         if (sc > bs) { bs = sc; best = a; }
       }
       this.visited.push(best); if (this.visited.length > 5) this.visited.shift();
-      this.goTo(w, e, best, null);
+      this.goTo(w, e, best, r.chance(s.flank) ? this.quiet(w, -1, 0) : null);
     }
   }
   private dist(e: Ent, b: Belief): number { return Math.hypot(b.x - e.x, b.z - e.z, b.y - e.y); }
@@ -560,6 +583,7 @@ export class Brain implements Controller {
           else if (free(fx * 0.8, fz * 0.8) && this.range > 0) { mx = fx; mz = fz; } else mx = mz = 0;
         }
       }
+      if (this.range > 0 && mx * fx + mz * fz < 0.2) this.held += DT; else this.held = 0;
       this.way = []; this.wi = 0;
     } else if (this.wi < this.way.length) {
       let p = this.way[this.wi], dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);

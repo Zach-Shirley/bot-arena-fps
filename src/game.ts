@@ -12,7 +12,7 @@ import { Rng, clamp, wrap } from './sim/rng.ts';
 import { PRIMARIES, WEAPONS, type WeaponId } from './sim/weapons.ts';
 import { DT, MODES, World, type Ev, type ModeId } from './sim/world.ts';
 import { Hud } from './ui/hud.ts';
-import { Screens } from './ui/screens.ts';
+import { keyLabel, Screens } from './ui/screens.ts';
 
 const NAMES = ['Rivet', 'Gasket', 'Piston', 'Flint', 'Cog', 'Diesel', 'Anvil', 'Dynamo', 'Copper', 'Magnet', 'Clutch', 'Toggle', 'Sprocket', 'Welder', 'Bearing', 'Solder', 'Camshaft', 'Fuse'];
 const ENEMY: Record<Settings['enemy'], number[]> = { red: [0xb3261c, 0xc23a1e, 0xa31c30, 0xb84326, 0x9c2020, 0xc22a34], orange: [0xd0731a, 0xd8851e, 0xc4621a, 0xd99326, 0xc87020, 0xe07c14], magenta: [0xb81f7e, 0xc22c9a, 0xa31c6a, 0xc43a8c, 0x9e2590, 0xcc2a74], green: [0x4fa02a, 0x62ae2c, 0x3f8f2c, 0x72b030, 0x4a9a38, 0x58a820] };
@@ -30,7 +30,7 @@ export class Game {
     this.ui.onPlay = () => void this.play(); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
     this.ctl.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.sens * 0.022 * (Math.PI / 180) * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * (s.invert ? -1 : 1)); };
     this.ctl.onLock = (on) => { if (!on && this.state === 'play') this.pause(); };
-    this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'play') this.pick(c); };
+    this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'play') { if (c === 'Escape') this.pause(); else this.pick(c); } };
     addEventListener('resize', () => { this.stage.resize(); this.still(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
     addEventListener('pointerdown', () => { this.sound.start(); this.volume(); }, { capture: true });
     canvas.addEventListener('click', () => { if (this.state === 'play' && !this.ctl.locked) void this.ctl.lock(); });
@@ -60,8 +60,8 @@ export class Game {
       const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
       const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
-      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
-      if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
+      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown); if (!s.shown) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
+      if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
       if (!(await this.grab())) { this.pause(); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
     } finally { this.busy = false; }
   }
@@ -125,7 +125,10 @@ export class Game {
       case 'shot': {
         const e = w.ents[v.id], wp = v.weapon as WeaponId; if (v.first) { if (mine) { st.vm.shot(wp); so.play('gun-' + wp, 0.75); if (wp === 'shotgun') setTimeout(() => so.play('pump', 0.4), 260); if (wp === 'sniper') setTimeout(() => so.play('pump', 0.4), 340); } else { st.robots[v.id].shot(); so.at('gun-' + wp, v.x, v.y, v.z, 0.95 * menu, 85, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } }
         if (mine) st.vm.muzzle(st.camera, this.vA); else { st.robots[v.id].muzzle(this.vA); if (this.vA.distanceTo(this.vB.set(e.x, e.y + 1.3, e.z)) > 2) this.vA.set(v.x, v.y - 0.1, v.z); }
-        if (v.first) { fx.flash(this.vA.x, this.vA.y, this.vA.z, wp === 'shotgun' || wp === 'sniper' ? 34 : 17, 0.05); if (!mine) fx.sparks(this.vA.x, this.vA.y, this.vA.z, -Math.sin(e.yaw), 0, -Math.cos(e.yaw), 2, 5); { const r = Math.cos(e.yaw), q = -Math.sin(e.yaw), g = w.geom.ground(e.x, e.z, e.y + 0.1); fx.casing(this.vA.x + Math.sin(e.yaw) * 0.45 + r * 0.04, this.vA.y, this.vA.z + Math.cos(e.yaw) * 0.45 + q * 0.04, r * (1.4 + Math.random()) + e.vx, 1.6 + Math.random(), q * (1.4 + Math.random()) + e.vz, g, wp === 'shotgun'); } }
+        if (v.first) {
+          // right against a wall the flash would white out the screen
+          let near = 1; if (mine) for (const k of [0, -0.6, 0.6, -1.2, 1.2]) if (w.geom.ray(e.x, e.eyeY, e.z, -Math.sin(e.yaw + k), k ? 0 : Math.sin(e.pitch), -Math.cos(e.yaw + k), 2.6, 2)) near = Math.min(near, Math.max(0.05, (w.geom.hit.t / 2.6) ** 2));
+          fx.flash(this.vA.x, this.vA.y, this.vA.z, (wp === 'shotgun' || wp === 'sniper' ? 34 : 17) * near, 0.05); if (!mine) fx.sparks(this.vA.x, this.vA.y, this.vA.z, -Math.sin(e.yaw), 0, -Math.cos(e.yaw), 2, 5); { const r = Math.cos(e.yaw), q = -Math.sin(e.yaw), g = w.geom.ground(e.x, e.z, e.y + 0.1); fx.casing(this.vA.x + Math.sin(e.yaw) * 0.45 + r * 0.04, this.vA.y, this.vA.z + Math.cos(e.yaw) * 0.45 + q * 0.04, r * (1.4 + Math.random()) + e.vx, 1.6 + Math.random(), q * (1.4 + Math.random()) + e.vz, g, wp === 'shotgun'); } }
         fx.tracer(this.vA, this.vB.set(v.tx!, v.ty!, v.tz!), !me || w.enemies(me, e) ? this.hot : this.cold); break;
       }
       case 'impact': fx.impact(v.x, v.y, v.z, v.nx!, v.ny!, v.nz!, v.mat, v.weapon === 'sniper'); if (this.rng.chance(0.6)) so.at(/steel|plate|grate|panel|crate|drum|beam|coil|furnace|iron|rail/.test(v.mat ?? '') ? 'impact-metal' : 'impact', v.x, v.y, v.z, 0.32 * menu, 26); break;
