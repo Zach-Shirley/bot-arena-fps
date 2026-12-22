@@ -544,8 +544,8 @@ export class Brain implements Controller {
       // fell off the route, or circling without getting closer: plan again from here
       const reach = d + Math.abs(p.y - e.y);
       if (this.wi !== this.nearWi || reach < this.nearD - 0.25) { this.nearWi = this.wi; this.nearD = reach; this.nearT = t; }
-      const fell = e.grounded && t > this.nearT + 0.15 && ((p.link === JUMP && p.y > e.y + 1.4) || (p.link === 0 && d < 0.9 && p.y > e.y + 1));
-      if ((fell || t - this.nearT > 2.2) && this.goalTac >= 0 && t > this.replanT) {
+      const fell = e.grounded && t > this.nearT + 0.15 && ((p.link === JUMP && p.y > e.y + 1.4) || (p.link === 0 && p.y > e.y + 0.65 && (d < (p.y - e.y) * 1.2 || t - this.nearT > 0.4)));
+      if ((fell || (e.grounded && t - this.nearT > 2.2)) && this.goalTac >= 0 && t > this.replanT) {
         this.replanT = t + 0.8; this.nearWi = -1; const g = this.goalTac; this.goalTac = -1; this.goTo(w, e, g, null);
         if (this.wi >= this.way.length) return; p = this.way[this.wi]; dx = p.x - e.x; dz = p.z - e.z; d = Math.hypot(dx, dz);
       }
@@ -556,6 +556,9 @@ export class Brain implements Controller {
         dx = p.x - before.x; dz = p.z - before.z; d = Math.hypot(dx, dz);
         if (d < 0.1) { dx = 1; d = 1; }
         mx = dx / d; mz = dz / d;
+        // ran straight over a narrow gap: come back and step into it slowly
+        const past = (e.x - p.x) * mx + (e.z - p.z) * mz;
+        if (past > 0.4 || t - this.nearT > 0.35) { const k = past > 0.15 ? -0.42 : 0.42; mx *= k; mz *= k; }
       } else if (d < tight && lev && (p.link !== JUMP || (e.grounded && Math.abs(p.y - e.y) < 0.4))
         && (d < 0.2 || !next || next.link !== 0 || n.straight(e.x, e.y, e.z, next.x, next.y, next.z))) {
         this.wi++;
@@ -563,7 +566,12 @@ export class Brain implements Controller {
       }
       if (this.wi < this.way.length && !mx && !mz) {
         mx = dx / (d || 1); mz = dz / (d || 1);
-        if (p.link === JUMP && e.grounded && p.y > e.y + 0.4 && d < 1.9) inp.jump = !e.prev.jump;
+        if (p.link === JUMP && d < 2.4) {
+          // lose sideways speed before a climb and keep correcting for it in the air
+          const ux = mx, uz = mz, on = e.vx * ux + e.vz * uz, lx = e.vx - on * ux, lz = e.vz - on * uz, side = Math.hypot(lx, lz);
+          mx = ux - lx * 0.55; mz = uz - lz * 0.55; const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l;
+          if (e.grounded && p.y > e.y + 0.4 && d < 1.9 && side < 1.4) inp.jump = !e.prev.jump;
+        }
         let rest = d; for (let i = this.wi; i + 1 < this.way.length && rest < 9; i++) rest += Math.hypot(this.way[i + 1].x - this.way[i].x, this.way[i + 1].z - this.way[i].z);
         run = p.link === 0 && rest > 2.5 && s.sprint > 0.6;
         if (this.plan === 'hunt' && b && t - b.t < 2.5 && rest < 5 && s.cover > 0.7) run = false; // arrive quietly, gun up
@@ -591,7 +599,7 @@ export class Brain implements Controller {
     else {
       const stuck = t - this.spotT; this.longestJam = Math.max(this.longestJam, stuck);
       if (stuck > 0.55 && this.jam === 0) { this.jam = 1; inp.jump = true; }
-      else if (stuck > 1.0 && this.jam === 1) { this.jam = 2; this.jams++; this.jamAt.push([e.x, e.y, e.z, this.way[this.wi]?.x ?? 0, this.way[this.wi]?.y ?? 0, this.way[this.wi]?.z ?? 0, this.way[this.wi]?.link ?? -1]); const g = this.goalTac; this.goalTac = -1; if (g >= 0) this.goTo(w, e, g, null); }
+      else if (stuck > 1.0 && this.jam === 1 && e.grounded) { this.jam = 2; this.jams++; this.jamAt.push([e.x, e.y, e.z, this.way[this.wi]?.x ?? 0, this.way[this.wi]?.y ?? 0, this.way[this.wi]?.z ?? 0, this.way[this.wi]?.link ?? -1]); const g = this.goalTac; this.goalTac = -1; if (g >= 0) this.goTo(w, e, g, null); }
       else if (stuck > 1.6 && this.jam === 2) { this.jam = 3; this.way = []; this.goalTac = -1; this.plan = 'roam'; this.nextThink = t; }
       else if (stuck > 2.4) { this.spotT = t - 0.5; this.jam = 0; }
     }
