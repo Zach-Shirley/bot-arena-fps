@@ -1,12 +1,16 @@
 /** Weapon models, each drawn from side outlines that are extruded and bevelled. Barrel points along -Z, origin at the grip. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { WeaponId } from '../sim/weapons.ts';
 
 export interface GunModel { body: THREE.BufferGeometry; mag: THREE.BufferGeometry; slide: THREE.BufferGeometry | null; muzzle: THREE.Vector3; sight: THREE.Vector3; fore: THREE.Vector3; magAt: THREE.Vector3; eject: THREE.Vector3; dot: boolean; }
 type RGB = [number, number, number];
 const METAL: RGB = [0.075, 0.078, 0.085], DARK: RGB = [0.028, 0.029, 0.032], POLY: RGB = [0.045, 0.047, 0.05], TAN: RGB = [0.3, 0.215, 0.13], RED: RGB = [0.38, 0.035, 0.025], STEEL: RGB = [0.26, 0.27, 0.29], WOOD: RGB = [0.24, 0.11, 0.045], GREEN: RGB = [0.09, 0.12, 0.07], BRASS: RGB = [0.55, 0.36, 0.12];
 
+/** While set, shapes are built with few triangles, for models seen from far off. */
+export const coarse = { on: false };
+/** Joins parts and shares the corners they have in common, which is much less work for the graphics chip. */
+export const weld = (a: THREE.BufferGeometry[]): THREE.BufferGeometry => mergeVertices(mergeGeometries(a)!, 1e-5);
 export function paint(g: THREE.BufferGeometry, c: RGB): THREE.BufferGeometry {
   if (g.index) g = g.toNonIndexed();
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
@@ -15,20 +19,21 @@ export function paint(g: THREE.BufferGeometry, c: RGB): THREE.BufferGeometry {
 }
 /** Outline as [forward, up] pairs, extruded sideways. */
 function plate(pts: [number, number][], w: number, c: RGB, bevel = 0.004, x = 0): THREE.BufferGeometry {
+  if (coarse.on) bevel = 0;
   const s = new THREE.Shape(pts.map(([f, y]) => new THREE.Vector2(f, y))), d = Math.max(0.001, w - bevel * 2);
-  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, bevelOffset: -bevel, curveSegments: 6 });
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, bevelOffset: -bevel, curveSegments: coarse.on ? 2 : 6 });
   g.translate(0, 0, -d / 2); g.rotateY(Math.PI / 2); g.translate(x, 0, 0); return paint(g, c);
 }
-function rod(f0: number, f1: number, y: number, r: number, c: RGB, r1 = r, x = 0, seg = 14): THREE.BufferGeometry { const g = new THREE.CylinderGeometry(r1, r, f1 - f0, seg); g.rotateX(-Math.PI / 2); g.translate(x, y, -(f0 + f1) / 2); return paint(g, c); }
-function ring(f: number, y: number, r: number, t: number, len: number, c: RGB): THREE.BufferGeometry { const s = new THREE.Shape(); s.absarc(0, 0, r + t, 0, Math.PI * 2); const h = new THREE.Path(); h.absarc(0, 0, r, 0, Math.PI * 2, true); s.holes.push(h); const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: true, bevelSize: 0.0015, bevelThickness: 0.0015, bevelSegments: 1, curveSegments: 18 }); g.translate(0, y, -f - len / 2); return paint(g, c); }
+function rod(f0: number, f1: number, y: number, r: number, c: RGB, r1 = r, x = 0, seg = 14): THREE.BufferGeometry { const g = new THREE.CylinderGeometry(r1, r, f1 - f0, coarse.on ? 6 : seg); g.rotateX(-Math.PI / 2); g.translate(x, y, -(f0 + f1) / 2); return paint(g, c); }
+function ring(f: number, y: number, r: number, t: number, len: number, c: RGB): THREE.BufferGeometry { const s = new THREE.Shape(); s.absarc(0, 0, r + t, 0, Math.PI * 2); const h = new THREE.Path(); h.absarc(0, 0, r, 0, Math.PI * 2, true); s.holes.push(h); const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: !coarse.on, bevelSize: 0.0015, bevelThickness: 0.0015, bevelSegments: 1, curveSegments: coarse.on ? 4 : 18 }); g.translate(0, y, -f - len / 2); return paint(g, c); }
 const grip = (c: RGB, k = 1) => plate([[-0.035, 0.015], [0.022, 0.015], [0.012, -0.045 * k], [-0.012, -0.115 * k], [-0.058, -0.105 * k], [-0.044, -0.04 * k]], 0.034, c, 0.007);
 const guard = (f = 0.055, y = 0.0) => [plate([[0.012, y], [0.018, y - 0.045], [f + 0.03, y - 0.045], [f + 0.045, y], [f + 0.038, y], [f + 0.025, y - 0.038], [0.024, y - 0.038], [0.02, y]], 0.012, DARK, 0.002), plate([[0.034, y], [0.04, y - 0.028], [0.046, y - 0.03], [0.043, y]], 0.008, STEEL, 0.001)];
-const rail = (f0: number, f1: number, y: number) => { const a: THREE.BufferGeometry[] = [plate([[f0, y], [f1, y], [f1, y + 0.007], [f0, y + 0.007]], 0.022, DARK, 0.001)]; for (let f = f0 + 0.006; f < f1 - 0.006; f += 0.016) a.push(plate([[f, y + 0.006], [f + 0.008, y + 0.006], [f + 0.008, y + 0.012], [f, y + 0.012]], 0.022, DARK, 0.0008)); return a; };
+const rail = (f0: number, f1: number, y: number) => { const a: THREE.BufferGeometry[] = [plate([[f0, y], [f1, y], [f1, y + 0.007], [f0, y + 0.007]], 0.022, DARK, 0.001)]; if (!coarse.on) for (let f = f0 + 0.006; f < f1 - 0.006; f += 0.016) a.push(plate([[f, y + 0.006], [f + 0.008, y + 0.006], [f + 0.008, y + 0.012], [f, y + 0.012]], 0.022, DARK, 0.0008)); return a; };
 /** Open reflex sight; returns its pieces and leaves the window clear. */
 const reflex = (f: number, y: number) => [plate([[f - 0.03, y], [f + 0.03, y], [f + 0.026, y + 0.012], [f - 0.03, y + 0.012]], 0.03, METAL, 0.002), ring(f + 0.012, y + 0.034, 0.0185, 0.0035, 0.016, METAL)];
 
 function make(id: WeaponId): GunModel {
-  const V = (x: number, y: number, f: number) => new THREE.Vector3(x, y, -f), j = (a: THREE.BufferGeometry[]) => mergeGeometries(a)!;
+  const V = (x: number, y: number, f: number) => new THREE.Vector3(x, y, -f), j = weld;
   switch (id) {
     case 'rifle': return {
       body: j([grip(POLY), ...guard(), plate([[-0.09, 0.012], [0.02, 0.005], [0.15, 0.005], [0.27, 0.02], [0.27, 0.085], [-0.05, 0.085], [-0.09, 0.07]], 0.044, METAL, 0.005),
@@ -73,6 +78,6 @@ function make(id: WeaponId): GunModel {
       muzzle: V(0, 0.05, 0.16), sight: V(0, 0.0785, 0.0), fore: V(-0.012, -0.045, 0.004), magAt: V(0, -0.06, -0.03), eject: V(0.016, 0.06, 0.03), dot: false };
   }
 }
-const cache = new Map<WeaponId, GunModel>();
-export function gun(id: WeaponId): GunModel { let g = cache.get(id); if (!g) { g = make(id); cache.set(id, g); } return g; }
+const cache = new Map<string, GunModel>();
+export function gun(id: WeaponId, far = false): GunModel { const k = id + far; let g = cache.get(k); if (!g) { coarse.on = far; g = make(id); coarse.on = false; cache.set(k, g); } return g; }
 export function fragModel(): THREE.BufferGeometry { const s = new THREE.SphereGeometry(0.036, 14, 10); s.scale(1, 1.15, 1); const cap = new THREE.CylinderGeometry(0.014, 0.018, 0.024, 10); cap.translate(0, 0.045, 0); const band = new THREE.TorusGeometry(0.0365, 0.004, 6, 18); band.rotateX(Math.PI / 2); const lever = new THREE.BoxGeometry(0.01, 0.05, 0.006); lever.translate(0.03, 0.035, 0); return mergeGeometries([paint(s, GREEN), paint(cap, STEEL), paint(band, RED), paint(lever, STEEL)])!; }

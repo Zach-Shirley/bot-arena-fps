@@ -1,10 +1,9 @@
 /** The weapon and hands in front of the camera, drawn in their own pass so they never poke into walls. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ent } from '../sim/player.ts';
 import { MELEE, WEAPONS, type WeaponId } from '../sim/weapons.ts';
-import { fragModel, gun, paint } from './guns.ts';
+import { fragModel, gun, paint, weld } from './guns.ts';
 import { probeMaterial, type Probes } from './mapmesh.ts';
 
 const ease = (t: number) => t * t * (3 - 2 * t), cl = (v: number) => Math.min(1, Math.max(0, v));
@@ -18,7 +17,7 @@ function arm(left: boolean): THREE.BufferGeometry {
   const cuff = new THREE.CylinderGeometry(0.03, 0.034, 0.05, 14); cuff.rotateX(Math.PI / 2 - 0.35); cuff.translate(s * 0.028, -0.065, 0.085); parts.push(paint(cuff, D));
   const f = new RoundedBoxGeometry(0.085, 0.085, 0.3, 4, 0.032); f.rotateX(0.35); f.translate(s * 0.045, -0.13, 0.25); parts.push(paint(f, S));
   const f2 = new RoundedBoxGeometry(0.05, 0.03, 0.2, 3, 0.012); f2.rotateX(0.35); f2.translate(s * 0.045, -0.078, 0.235); parts.push(paint(f2, R));
-  return mergeGeometries(parts)!;
+  return weld(parts);
 }
 export class ViewModel {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(52, 1, 0.01, 5);
@@ -28,7 +27,7 @@ export class ViewModel {
   constructor() {
     const m = probeMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.55 }, this.cube);
     this.body = new THREE.Mesh(undefined, m); this.mag = new THREE.Mesh(undefined, m); this.slide = new THREE.Mesh(undefined, m); this.left = new THREE.Mesh(arm(true), m); this.right = new THREE.Mesh(arm(false), m); this.frag = new THREE.Mesh(fragModel(), m);
-    const bl = new THREE.Shape([[0, 0.012], [0.02, -0.012], [0.15, -0.014], [0.2, 0.012], [0.13, 0.02], [0, 0.02]].map(([x, y]) => new THREE.Vector2(x, y))), kg = new THREE.ExtrudeGeometry(bl, { depth: 0.003, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 }); kg.rotateY(Math.PI / 2); const hg = new RoundedBoxGeometry(0.02, 0.034, 0.11, 3, 0.008); hg.translate(0, 0.003, 0.05); this.knife = new THREE.Mesh(mergeGeometries([paint(kg, [0.45, 0.46, 0.48]), paint(hg, [0.03, 0.03, 0.033])])!, m);
+    const bl = new THREE.Shape([[0, 0.012], [0.02, -0.012], [0.15, -0.014], [0.2, 0.012], [0.13, 0.02], [0, 0.02]].map(([x, y]) => new THREE.Vector2(x, y))), kg = new THREE.ExtrudeGeometry(bl, { depth: 0.003, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 }); kg.rotateY(Math.PI / 2); const hg = new RoundedBoxGeometry(0.02, 0.034, 0.11, 3, 0.008); hg.translate(0, 0.003, 0.05); this.knife = new THREE.Mesh(weld([paint(kg, [0.45, 0.46, 0.48]), paint(hg, [0.03, 0.03, 0.033])])!, m);
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.translate(64, 64); for (let i = 0; i < 9; i++) { g.rotate(6.283 / 9); const L = 34 + (i % 3) * 13, q = g.createLinearGradient(0, 0, L, 0); q.addColorStop(0, 'rgba(255,235,190,1)'); q.addColorStop(0.4, 'rgba(255,170,70,.8)'); q.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(0, -9); g.quadraticCurveTo(L * 0.5, -6, L, 0); g.quadraticCurveTo(L * 0.5, 6, 0, 9); g.fill(); } const r = g.createRadialGradient(0, 0, 0, 0, 0, 26); r.addColorStop(0, 'rgba(255,250,235,1)'); r.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = r; g.fillRect(-64, -64, 128, 128);
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(1.7, 1.35, 1) })); this.flash.visible = false;
     const dc = document.createElement('canvas'); dc.width = dc.height = 64; const dg = dc.getContext('2d')!, dr = dg.createRadialGradient(32, 32, 0, 32, 32, 30); dr.addColorStop(0, '#fff'); dr.addColorStop(0.3, '#ff3020'); dr.addColorStop(0.45, 'rgba(255,30,15,.35)'); dr.addColorStop(1, 'rgba(255,0,0,0)'); dg.fillStyle = dr; dg.fillRect(0, 0, 64, 64);

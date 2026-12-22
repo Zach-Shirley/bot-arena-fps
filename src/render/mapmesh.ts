@@ -5,20 +5,23 @@ import { MATS, hexLin } from './mats.ts';
 import { LM_RANGE, PROBE, layout, sample, toPatches, type Patch } from './patches.ts';
 import { prepare, textureFor } from './textures.ts';
 
-interface Buf { pos: number[]; nor: number[]; uv: number[]; lm: number[]; col: number[]; edge: number[]; }
+interface Buf { pos: number[]; nor: number[]; uv: number[]; lm: number[]; col: number[]; edge: number[]; idx: number[]; }
 function emit(b: Buf, p: Patch, W: number, H: number, flip: boolean): void {
   const M = MATS[p.mat], t = M.tint && p.tint !== undefined ? hexLin(p.tint) : M.tint ? M.c.map((v) => v / 0.85) : [1, 1, 1], size = M.size;
   const L = (s: number, v: number): [number, number] => [(p.tx + 0.5 + s * (p.tw - 1)) / W, (p.ty + 0.5 + v * (p.th - 1)) / H];
+  const first = b.pos.length / 3;
   const put = (x: V3, n: V3, u: number, v: number, l: [number, number], e: number[]) => { b.pos.push(x[0], x[1], x[2]); const f = flip ? -1 : 1; b.nor.push(n[0] * f, n[1] * f, n[2] * f); b.uv.push(u, v); b.lm.push(l[0], l[1]); b.col.push(t[0], t[1], t[2]); b.edge.push(...e); };
   const pos: V3 = [0, 0, 0], nor: V3 = [0, 0, 0];
   if (!p.tube) {
-    const T = p.tris ?? [0, 0, p.w, 0, p.w, p.h, 0, 0, p.w, p.h, 0, p.h], fit = M.pat === 'container' || M.pat === 'slats' || M.pat === 'screen';
+    const plain = !p.tris, T = p.tris ?? [0, 0, p.w, 0, p.w, p.h, 0, 0, p.w, p.h, 0, p.h], fit = M.pat === 'container' || M.pat === 'slats' || M.pat === 'screen';
     // line textures up with the world so neighbouring pieces match; containers and shutters fit each face
     const ou = fit ? 0 : p.o[0] * p.u[0] + p.o[1] * p.u[1] + p.o[2] * p.u[2], ov = fit ? 0 : p.o[0] * p.v[0] + p.o[1] * p.v[1] + p.o[2] * p.v[2];
     const su = fit ? Math.max(1, Math.round(p.w / size)) / p.w : 1 / size, sv = fit ? Math.max(1, Math.round(p.h / (M.pat === 'slats' ? 1.5 : size))) / p.h : 1 / size;
     const long = (M.pat === 'planks' && p.w > p.h * 1.1) || (M.pat === 'coil' && false);
-    for (let k = 0; k < T.length; k += 6) for (const q of flip ? [0, 4, 2] : [0, 2, 4]) {
-      const a = T[k + q], c = T[k + q + 1]; sample(p, a / p.w, c / p.h, pos, nor);
+    // a plain rectangle is four shared corners; cut shapes list every triangle
+    const C = plain ? [0, 0, p.w, 0, p.w, p.h, 0, p.h] : T; if (plain) for (const i of flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) b.idx.push(first + i); else for (let i = 0; i < T.length / 2; i += 3) b.idx.push(first + i, first + i + (flip ? 2 : 1), first + i + (flip ? 1 : 2));
+    for (let k = 0; k < C.length; k += 2) {
+      const a = C[k], c = C[k + 1]; sample(p, a / p.w, c / p.h, pos, nor);
       const u = (a + ou) * su, v = (c + ov) * sv;
       put(pos, nor, long ? v : u, long ? u : v, L(a / p.w, c / p.h), p.edge ? [a, p.w - a, c, p.h - c] : [9, 9, 9, 9]);
     }
@@ -26,9 +29,9 @@ function emit(b: Buf, p: Patch, W: number, H: number, flip: boolean): void {
   }
   const n = p.seg, rr = Math.max(p.r0, p.r1), girth = Math.max(1, Math.round((Math.abs(p.a1 - p.a0) * rr) / size)), A: V3 = [0, 0, 0], An: V3 = [0, 0, 0];
   const rings = M.pat === 'coil';
-  for (let i = 0; i < n; i++) {
-    const s0 = i / n, s1 = (i + 1) / n, quad: [number, number][] = [[s0, 0], [s1, 0], [s1, 1], [s0, 0], [s1, 1], [s0, 1]];
-    for (const q of p.inside ? [0, 2, 1, 3, 5, 4] : [0, 1, 2, 3, 4, 5]) { const [s, v] = quad[q]; sample(p, s, v, A, An); const gu = s * girth, gv = (v * p.h) / size + p.o[1] / size; put(A, An, gu, rings ? gv : gv, L(s, v), [9, 9, 9, 9]); }
+  for (let i = 0; i <= n; i++) {
+    if (i < n) { const a = first + i * 2; for (const q of p.inside ? [0, 3, 2, 0, 1, 3] : [0, 2, 3, 0, 3, 1]) b.idx.push(a + q); }
+    for (const v of [0, 1]) { const s = i / n; sample(p, s, v, A, An); const gu = s * girth, gv = (v * p.h) / size + p.o[1] / size; put(A, An, gu, rings ? gv : gv, L(s, v), [9, 9, 9, 9]); }
   }
 }
 
@@ -38,16 +41,18 @@ export const surface = { level: 2, pos: { value: [new THREE.Vector3(), new THREE
 export function flashInto(c: Float32Array, x: number, y: number, z: number): void {
   for (let i = 0; i < 3; i++) { const p = surface.pos.value[i], k = surface.col.value[i]; if (k.x <= 0) continue; const dx = p.x - x, dy = p.y - y, dz = p.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 121) continue; const l = Math.sqrt(d2) || 1, g = (0.32 / (d2 + 0.6)) * (1 - d2 / 121), w = [dx, -dx, dy, -dy, dz, -dz]; for (let a = 0; a < 6; a++) { const f = g * Math.max(0.1, w[a] / l); c[a * 3] += k.x * f; c[a * 3 + 1] += k.y * f; c[a * 3 + 2] += k.z * f; } }
 }
-export interface MapView { group: THREE.Group; anim: THREE.MeshStandardMaterial[]; dispose(): void; lm: THREE.Texture; }
+export interface MapView { group: THREE.Group; anim: THREE.MeshStandardMaterial[]; dispose(): void; lm: THREE.Texture;
+  /** How carefully textures are read at a slant: colour, then relief. */
+  sharp(colour: number, relief: number): void; }
 export async function buildMapView(map: GameMap, aniso: number, step: (f: number) => Promise<void>): Promise<MapView> {
   const ps = toPatches(map), size = layout(ps, map.look.density), bufs = new Map<string, Buf>();
-  for (const p of ps) { let b = bufs.get(p.mat); if (!b) { b = { pos: [], nor: [], uv: [], lm: [], col: [], edge: [] }; bufs.set(p.mat, b); } emit(b, p, size.w, size.h, false); if (p.both) emit(b, p, size.w, size.h, true); }
+  for (const p of ps) { let b = bufs.get(p.mat); if (!b) { b = { pos: [], nor: [], uv: [], lm: [], col: [], edge: [], idx: [] }; bufs.set(p.mat, b); } emit(b, p, size.w, size.h, false); if (p.both) emit(b, p, size.w, size.h, true); }
   const lm = await new THREE.TextureLoader().loadAsync(`./baked/${map.id}.png`); lm.colorSpace = THREE.SRGBColorSpace; lm.flipY = false; lm.channel = 1; lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter;
   if (lm.image.width !== size.w || lm.image.height !== size.h) console.warn(`light texture for ${map.id} is out of date: run the baker`);
   await prepare([...bufs.keys()], aniso, step); const group = new THREE.Group(), anim: THREE.MeshStandardMaterial[] = [];
   for (const [name, b] of bufs) {
     const g = new THREE.BufferGeometry(), M = MATS[name], t = textureFor(name);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(b.lm, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(b.edge, 4));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(b.lm, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(b.edge, 4)); g.setIndex(b.idx);
     const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughnessMap: t.rough, metalnessMap: t.rough, roughness: 1, metalness: 1, vertexColors: true, lightMap: lm, lightMapIntensity: Math.PI * LM_RANGE });
     if (M.glow) { m.emissive.setRGB(...M.glow); m.emissiveMap = t.glow; if (name === 'molten') anim.push(m); }
     if (M.glow && !M.tint) m.vertexColors = false;
@@ -56,9 +61,9 @@ export async function buildMapView(map: GameMap, aniso: number, step: (f: number
     const mesh = new THREE.Mesh(g, m); mesh.matrixAutoUpdate = false; mesh.userData.mat = name; group.add(mesh);
   }
   // depth first, so the expensive surface shader runs once per pixel however many walls lie behind each other
-  const all: number[] = []; for (const o of group.children) { const g = (o as THREE.Mesh).geometry.attributes.position.array as Float32Array; for (let i = 0; i < g.length; i++) all.push(g[i]); }
-  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(all, 3)); const depth = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 })); depth.renderOrder = -20; depth.matrixAutoUpdate = false; group.add(depth);
-  return { group, anim, lm, dispose() { group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); lm.dispose(); } };
+  const all: number[] = [], tri: number[] = []; for (const b of bufs.values()) { const at = all.length / 3; for (const v of b.pos) all.push(v); for (const i of b.idx) tri.push(at + i); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(all, 3)); dg.setIndex(tri); const depth = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 })); depth.renderOrder = -20; depth.matrixAutoUpdate = false; group.add(depth);
+  return { group, anim, lm, sharp(colour, relief) { const cap = Math.min(8, aniso); group.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; if (!m?.userData.surface) return; for (const [t, k] of [[m.map, colour], [m.normalMap, relief], [m.roughnessMap, relief], [m.emissiveMap, colour]] as const) if (t && t.anisotropy !== Math.min(cap, k)) { t.anisotropy = Math.min(cap, k); t.needsUpdate = true; } }); }, dispose() { group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); lm.dispose(); } };
 }
 
 /** Shader changes for baked surfaces: worn rounded edges, broad colour variation, and reflections dimmed where the bake is dark. */

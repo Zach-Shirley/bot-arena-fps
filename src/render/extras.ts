@@ -1,6 +1,6 @@
 /** Scenery that is not made of plain surfaces: sky, sea, plants, fruit, washing lines, the fountain and furnace embers. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../sim/maps/types.ts';
 import type { Fx } from './fx.ts';
 import { hexLin } from './mats.ts';
@@ -49,7 +49,7 @@ export class Extras {
       const im = new THREE.InstancedMesh(mergeGeometries([q, q2, q3])!, m, L.length), M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion();
       L.forEach((f, k) => { E.set(Math.random() * 6, Math.random() * 6, Math.random() * 6); M.compose(new THREE.Vector3(f.x, f.y, f.z), Q.setFromEuler(E), new THREE.Vector3(f.s, f.s, f.s)); im.setMatrixAt(k, M); im.setColorAt(k, new THREE.Color(f.r, f.g, f.b)); }); im.computeBoundingSphere(); this.group.add(im);
     });
-    if (solid.length) this.group.add(new THREE.Mesh(mergeGeometries(solid)!, new THREE.MeshBasicMaterial({ vertexColors: true })));
+    if (solid.length) this.group.add(new THREE.Mesh(mergeVertices(mergeGeometries(solid)!, 1e-5), new THREE.MeshBasicMaterial({ vertexColors: true })));
   }
   private water(x: number, y: number, z: number): void {
     const jets: THREE.BufferGeometry[] = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, p: THREE.Vector3[] = []; for (let t = 0; t <= 1.001; t += 0.1) p.push(new THREE.Vector3(Math.cos(a) * (1.12 + t * 0.5), 1.42 * (1 - t * t) + 0.03, Math.sin(a) * (1.12 + t * 0.5))); jets.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 10, 0.02, 5)); }
@@ -74,8 +74,18 @@ export class Extras {
             float a=atan(d.z,d.x), far=.06+.1*fbm(vec2(a*2.2+4.,2.)), near=.02+.055*fbm(vec2(a*4.3,7.)); if(d.y<far) c=mix(uHor*.72,vec3(.42,.5,.66),.55+.3*fbm(vec2(a*14.,d.y*50.))); if(d.y<near) c=mix(vec3(.5,.45,.36),uHor*.8,.35+.25*fbm(vec2(a*20.,d.y*70.)));
           } else if(uK==2){ float k=fbm(d.xz/(y+.15)*1.4+uT*.004); c=mix(c,vec3(.16,.2,.3),smoothstep(.45,.8,k)*.6); }
           gl_FragColor=vec4(c,1.); }` });
-    const s = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); s.frustumCulled = false; s.renderOrder = -10; this.group.add(s);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); s.frustumCulled = false; s.renderOrder = -10; this.group.add(s); this.dome = s; this.live = m;
   }
+  private dome!: THREE.Mesh; private live!: THREE.ShaderMaterial; private still: THREE.ShaderMaterial | null = null; private shot: THREE.WebGLCubeRenderTarget | null = null;
+  /** The sky is costly to work out for every pixel. Below high quality it is painted once onto a cube and simply looked up. */
+  stillSky(gl: THREE.WebGLRenderer, on: boolean): void {
+    if (on && !this.still) {
+      this.shot = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false }); const sc = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, this.live); d.frustumCulled = false; sc.add(d); new THREE.CubeCamera(0.1, 100, this.shot).update(gl, sc);
+      this.still = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uSky: { value: this.shot.texture } }, vertexShader: this.live.vertexShader, fragmentShader: 'varying vec3 vD; uniform samplerCube uSky; void main(){ gl_FragColor=vec4(textureCube(uSky,vD).rgb,1.); }' });
+    }
+    this.dome.material = on ? this.still! : this.live;
+  }
+  dispose(): void { this.live.dispose(); this.still?.dispose(); this.shot?.dispose(); }
   update(dt: number, fx: Fx): void {
     this.time.value += dt;
     for (const s of this.spots) {

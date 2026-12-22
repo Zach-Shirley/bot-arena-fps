@@ -1,29 +1,34 @@
 /** Combat robots: rigid rounded parts posed every frame by simple two-bone reaching, and broken apart when destroyed. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Geom } from '../sim/geom.ts';
 import type { Ent } from '../sim/player.ts';
 import { wrap } from '../sim/rng.ts';
 import type { WeaponId } from '../sim/weapons.ts';
-import { gun, paint } from './guns.ts';
+import { coarse, gun, paint, weld } from './guns.ts';
 import { probeMaterial, type Probes, flashInto } from './mapmesh.ts';
 
 type RGB = [number, number, number];
 const JOINT: RGB = [0.03, 0.03, 0.034], SHELL: RGB = [1, 1, 1], PALE: RGB = [0.42, 0.4, 0.38], STEEL: RGB = [0.16, 0.165, 0.175];
 /** SHELL-coloured vertices take the team colour. */
-const rb = (x: number, y: number, z: number, w: number, h: number, d: number, r: number, c: RGB, rx = 0) => { const g = new RoundedBoxGeometry(w, h, d, 3, r); if (rx) g.rotateX(rx); g.translate(x, y, z); return paint(g, c); };
-const cap = (y0: number, y1: number, r0: number, r1: number, c: RGB, x = 0, z = 0) => { const n = 12, pts: THREE.Vector2[] = []; for (let i = 0; i <= 5; i++) { const a = -Math.PI / 2 + (i / 5) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r0), y0 + r0 + Math.sin(a) * r0)); } for (let i = 0; i <= 5; i++) { const a = (i / 5) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r1), y1 - r1 + Math.sin(a) * r1)); } const g = new THREE.LatheGeometry(pts, n); g.translate(x, 0, z); return paint(g, c); };
-const ball = (x: number, y: number, z: number, r: number, c: RGB, sy = 1) => { const g = new THREE.SphereGeometry(r, 14, 10); g.scale(1, sy, 1); g.translate(x, y, z); return paint(g, c); };
-const drum = (x: number, y: number, z: number, r: number, w: number, c: RGB) => { const g = new THREE.CylinderGeometry(r, r, w, 14); g.rotateZ(Math.PI / 2); g.translate(x, y, z); return paint(g, c); };
-const J = (a: THREE.BufferGeometry[]) => mergeGeometries(a)!;
+const rb = (x: number, y: number, z: number, w: number, h: number, d: number, r: number, c: RGB, rx = 0) => { const g = new RoundedBoxGeometry(w, h, d, coarse.on ? 1 : 3, r); if (rx) g.rotateX(rx); g.translate(x, y, z); return paint(g, c); };
+const cap = (y0: number, y1: number, r0: number, r1: number, c: RGB, x = 0, z = 0) => { const n = coarse.on ? 7 : 12, K = coarse.on ? 2 : 5, pts: THREE.Vector2[] = []; for (let i = 0; i <= K; i++) { const a = -Math.PI / 2 + (i / K) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r0), y0 + r0 + Math.sin(a) * r0)); } for (let i = 0; i <= K; i++) { const a = (i / K) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r1), y1 - r1 + Math.sin(a) * r1)); } const g = new THREE.LatheGeometry(pts, n); g.translate(x, 0, z); return paint(g, c); };
+const ball = (x: number, y: number, z: number, r: number, c: RGB, sy = 1) => { const g = coarse.on ? new THREE.SphereGeometry(r, 7, 5) : new THREE.SphereGeometry(r, 14, 10); g.scale(1, sy, 1); g.translate(x, y, z); return paint(g, c); };
+const drum = (x: number, y: number, z: number, r: number, w: number, c: RGB) => { const g = new THREE.CylinderGeometry(r, r, w, coarse.on ? 7 : 14); g.rotateZ(Math.PI / 2); g.translate(x, y, z); return paint(g, c); };
+const J = weld;
 
-let parts: Record<string, THREE.BufferGeometry> | null = null, visorGeo: THREE.BufferGeometry, coreGeo: THREE.BufferGeometry;
+let fine: Record<string, THREE.BufferGeometry> | null = null, rough: Record<string, THREE.BufferGeometry>, visorGeo: THREE.BufferGeometry, coreGeo: THREE.BufferGeometry;
+/** Close-up parts, plus a coarse set used beyond a few metres, where the difference is under a pixel. */
 function build(): Record<string, THREE.BufferGeometry> {
-  if (parts) return parts;
+  if (fine) return fine; coarse.on = true; rough = shapes(); coarse.on = false; fine = shapes();
+  visorGeo = new RoundedBoxGeometry(0.135, 0.03, 0.02, 2, 0.009); visorGeo.translate(0, 0.08, -0.119);
+  coreGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.02, 16); coreGeo.rotateX(Math.PI / 2 - 0.12); coreGeo.translate(0, 0.27, -0.137);
+  return fine;
+}
+function shapes(): Record<string, THREE.BufferGeometry> {
   // limbs hang down -Y from their joint; torso and head sit above theirs; front is -Z
   const thigh = 0.44, shin = 0.46, up = 0.29, low = 0.27;
-  parts = {
+  return {
     hips: J([rb(0, 0, 0, 0.27, 0.15, 0.19, 0.05, STEEL), rb(0, 0.0, -0.075, 0.13, 0.14, 0.07, 0.03, SHELL), drum(0, -0.03, 0, 0.055, 0.31, JOINT), rb(0, 0.06, 0.08, 0.2, 0.07, 0.05, 0.02, JOINT)]),
     torso: J([cap(0.02, 0.2, 0.09, 0.1, JOINT), rb(0, 0.33, 0.0, 0.36, 0.27, 0.23, 0.075, SHELL), rb(0, 0.3, -0.095, 0.24, 0.2, 0.08, 0.035, SHELL, -0.12), rb(-0.105, 0.37, -0.11, 0.12, 0.13, 0.05, 0.022, PALE, -0.15), rb(0.105, 0.37, -0.11, 0.12, 0.13, 0.05, 0.022, PALE, -0.15), rb(0, 0.16, -0.05, 0.19, 0.09, 0.13, 0.035, STEEL), rb(0, 0.11, -0.045, 0.17, 0.045, 0.12, 0.02, JOINT),
       rb(0, 0.35, 0.135, 0.25, 0.25, 0.09, 0.035, STEEL), rb(-0.07, 0.37, 0.185, 0.07, 0.18, 0.04, 0.018, JOINT), rb(0.07, 0.37, 0.185, 0.07, 0.18, 0.04, 0.018, JOINT), cap(0.43, 0.55, 0.05, 0.045, JOINT), rb(0, 0.465, 0.01, 0.19, 0.06, 0.15, 0.028, SHELL), drum(0, 0.4, 0, 0.055, 0.44, JOINT)]),
@@ -35,9 +40,6 @@ function build(): Record<string, THREE.BufferGeometry> {
     legL: J([drum(0, 0, 0, 0.056, 0.115, JOINT), rb(0, 0.0, -0.05, 0.095, 0.115, 0.055, 0.026, PALE), cap(-shin + 0.02, -0.03, 0.036, 0.045, JOINT), rb(0, -0.2, -0.01, 0.112, 0.28, 0.125, 0.045, SHELL), rb(0, -0.19, 0.055, 0.07, 0.2, 0.05, 0.02, STEEL)]),
     foot: J([rb(0, -0.02, -0.045, 0.11, 0.075, 0.25, 0.03, STEEL), rb(0, 0.01, -0.09, 0.1, 0.06, 0.13, 0.026, SHELL), rb(0, -0.045, -0.045, 0.115, 0.03, 0.26, 0.012, JOINT), ball(0, 0.025, 0.02, 0.042, JOINT)]),
   };
-  visorGeo = new RoundedBoxGeometry(0.135, 0.03, 0.02, 2, 0.009); visorGeo.translate(0, 0.08, -0.119);
-  coreGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.02, 16); coreGeo.rotateX(Math.PI / 2 - 0.12); coreGeo.translate(0, 0.27, -0.137);
-  return parts;
 }
 const TH = 0.44, SH = 0.46, UP = 0.29, LO = 0.27;
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion();
@@ -68,7 +70,7 @@ export class Robot {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uFlash; uniform float uFar;').replace('#include <color_fragment>', 'diffuseColor.rgb = min(vColor.r,min(vColor.g,vColor.b))>.9 ? uTint : vColor.rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.,.45,.3)*uFlash + uTint*pow(1.-abs(dot(normalize(vViewPosition), normal)), 3.)*.35;\n float away = smoothstep(7., 24., length(vViewPosition))*uFar; totalEmissiveRadiance += uTint*away*(.35 + 1.6*pow(1.-abs(dot(normalize(vViewPosition), normal)), 1.5));'); };
     this.mat.customProgramCacheKey = () => 'robot';
     this.gunMat = probeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.6 }, this.cube); this.glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(eye).multiplyScalar(5) });
-    const add = (n: string, k: string) => { const m = new THREE.Mesh(g[k], this.mat); this.p[n] = m; this.root.add(m); return m; };
+    const add = (n: string, k: string) => { const m = new THREE.Mesh(g[k], this.mat); this.p[n] = m; this.kind[n] = k; this.root.add(m); return m; };
     add('hips', 'hips'); add('torso', 'torso').add(new THREE.Mesh(coreGeo, this.glow)); add('head', 'head').add(new THREE.Mesh(visorGeo, this.glow));
     for (const s of ['L', 'R']) { add('armU' + s, 'armU'); add('armL' + s, 'armL'); add('hand' + s, 'hand'); add('legU' + s, 'legU'); add('legL' + s, 'legL'); add('foot' + s, 'foot'); }
     this.body = new THREE.Mesh(undefined, this.gunMat); this.mag = new THREE.Mesh(undefined, this.gunMat); this.slide = new THREE.Mesh(undefined, this.gunMat); this.gunHold.add(this.body, this.mag, this.slide); this.root.add(this.gunHold);
@@ -77,7 +79,13 @@ export class Robot {
   setColor(c: number, eye: number): void { this.tint.value.set(c); this.glow.color.set(eye).multiplyScalar(5); }
   hurt(): void { this.flash.value = 0.5; }
   shot(): void { this.kick = 1; }
-  private setGun(id: WeaponId): void { if (id === this.weapon) return; this.weapon = id; const g = gun(id); this.body.geometry = g.body; this.mag.geometry = g.mag; this.slide.visible = !!g.slide; if (g.slide) this.slide.geometry = g.slide; }
+  private far = false; private kind: Record<string, string> = {};
+  private setGun(id: WeaponId): void { if (id === this.weapon) return; this.weapon = id; this.dress(); }
+  private dress(): void { if (!this.weapon) return; const g = gun(this.weapon, this.far); this.body.geometry = g.body; this.mag.geometry = g.mag; this.slide.visible = !!g.slide; if (g.slide) this.slide.geometry = g.slide; }
+  /** Swap between the close-up and the coarse model. */
+  detail(far: boolean): void { if (far === this.far) return; this.far = far; const g = far ? rough : fine!; for (const n in this.p) this.p[n].geometry = g[this.kind[n]]; this.dress(); }
+  /** Room the robot takes up, for skipping it when it is off screen. Broken pieces fly further. */
+  reach(s: THREE.Sphere): THREE.Sphere { s.center.addVectors(this.root.position, this.p.torso.position); s.radius = this.wasAlive ? 2 : 9; return s; }
   muzzle(out: THREE.Vector3): THREE.Vector3 { return this.weapon ? this.gunHold.localToWorld(out.copy(gun(this.weapon).muzzle)) : out.set(0, 0, 0); }
 
   update(e: Ent, a: number, dt: number, time: number, probes: Probes, geom: Geom): void {
