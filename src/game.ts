@@ -1,0 +1,151 @@
+/** Ties the simulation to the screen, the speakers and the player. */
+import * as THREE from 'three';
+import { Sound } from './audio/sound.ts';
+import { Controls } from './input.ts';
+import { Stage } from './render/stage.ts';
+import { save, type Settings } from './settings.ts';
+import { Brain, Dummy, pickWeapon } from './sim/bot/brain.ts';
+import { LEVEL_NAMES, skillAt } from './sim/bot/skill.ts';
+import { loadMap } from './sim/maps/index.ts';
+import { EYE_DROP, type Ent } from './sim/player.ts';
+import { Rng, clamp, wrap } from './sim/rng.ts';
+import { PRIMARIES, WEAPONS, type WeaponId } from './sim/weapons.ts';
+import { DT, MODES, World, type Ev, type ModeId } from './sim/world.ts';
+import { Hud } from './ui/hud.ts';
+import { Screens } from './ui/screens.ts';
+
+const NAMES = ['Rivet', 'Gasket', 'Piston', 'Flint', 'Cog', 'Diesel', 'Anvil', 'Dynamo', 'Copper', 'Magnet', 'Clutch', 'Toggle', 'Sprocket', 'Welder', 'Bearing', 'Solder', 'Camshaft', 'Fuse'];
+const ENEMY: Record<Settings['enemy'], number[]> = { red: [0xb3261c, 0xc23a1e, 0xa31c30, 0xb84326, 0x9c2020, 0xc22a34], orange: [0xd0731a, 0xd8851e, 0xc4621a, 0xd99326, 0xc87020, 0xe07c14], magenta: [0xb81f7e, 0xc22c9a, 0xa31c6a, 0xc43a8c, 0x9e2590, 0xcc2a74], green: [0x4fa02a, 0x62ae2c, 0x3f8f2c, 0x72b030, 0x4a9a38, 0x58a820] };
+const EYES: Record<Settings['enemy'], number> = { red: 0xffb060, orange: 0xfff0a0, magenta: 0xffa0e0, green: 0xe0ff90 };
+const FRIEND = [0x1f7f96, 0x2a8aa0, 0x19708c, 0x2c93a0];
+type State = 'load' | 'menu' | 'play' | 'pause' | 'end';
+
+export class Game {
+  s: Settings; stage: Stage; sound = new Sound(); ctl: Controls; hud: Hud; ui: Screens; world!: World; state: State = 'load';
+  private acc = 0; private last = 0; private me = 0; private camAt = { x: 0, y: 3, z: 0, t: -1, yaw: 0, pitch: 0 }; private lookAt = new THREE.Vector3(); private eyeY = 0; private roll = 0; private dip = 0; private fovK = 0; private rng = new Rng((Math.random() * 1e9) | 0); private deadYaw = 0; private deadPitch = 0; private lastHit = 0; private streakT = -9; private streakN = 0; private lost = false; private busy = false; private holdFire = false;
+  constructor(canvas: HTMLCanvasElement, root: HTMLElement, s: Settings) {
+    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.hud = new Hud(root); this.ui = new Screens(root, s);
+    this.stage.setQuality(s.quality); let q = s.quality; let look = s.enemy;
+    this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy) void this.attract(); };
+    this.ui.onPlay = () => void this.play(); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
+    this.ctl.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.sens * 0.022 * (Math.PI / 180) * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * (s.invert ? -1 : 1)); };
+    this.ctl.onLock = (on) => { if (!on && this.state === 'play') this.pause(); };
+    this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'end' && c === 'Enter' && !this.busy) void this.play(); if (this.state === 'play') this.pick(c); };
+    addEventListener('resize', () => this.stage.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
+    addEventListener('pointerdown', () => { this.sound.start(); this.volume(); }, { capture: true });
+    canvas.addEventListener('click', () => { if (this.state === 'play' && !this.ctl.locked) void this.ctl.lock(); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.state === 'play') { this.state = 'pause'; this.ctl.release(); } this.ui.message('Graphics stopped', 'The graphics card was reset, often because another program needed it. The match is paused.', 'Reload the game', () => location.reload()); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; if (this.world && this.state === 'pause') this.ui.message('Graphics are back', 'The match is where you left it.', 'Resume', () => void this.resume()); });
+  }
+  private volume(): void { this.sound.setVolume(this.s); }
+  private step = async (f: number) => { this.ui.loading(0.15 + f * 0.8); await new Promise((r) => setTimeout(r)); };
+  async boot(): Promise<void> { this.ui.loading(0.05); await new Promise((r) => setTimeout(r, 30)); await this.attract(); requestAnimationFrame(this.frame); }
+
+  /** Bots fight behind the menu so there is something to watch. */
+  private async attract(): Promise<void> {
+    this.busy = true; try {
+      const map = loadMap(this.s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); }
+      const w = new World(map, { ...MODES.tdm, limit: 1e9, time: 1e9 }, this.rng.int(1e9)), names = this.names(8); for (let i = 0; i < 8; i++) w.add(names[i], i % 2, new Brain(5, this.rng.int(1e9)), 5, pickWeapon(this.rng)); w.start(); this.me = -1; this.world = w; this.paint(); this.camAt.t = -99; for (let i = 0; i < 240; i++) w.update();
+      this.sound.setRoom(map.look.sound); this.state = 'menu'; this.hud.root.classList.add('hide'); this.ui.loading(null); this.ui.showMenu();
+    } finally { this.busy = false; } if (this.world.map.id !== this.s.map && MODES[this.s.mode as ModeId]) void this.attract();
+  }
+  private names(n: number): string[] { const a = [...NAMES], o: string[] = []; while (o.length < n) o.push(a.splice(this.rng.int(a.length), 1)[0]); return o; }
+  private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => (e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]))); }
+
+  private async play(): Promise<void> {
+    if (this.busy) return; this.busy = true; this.sound.start(); void this.ctl.lock(); try {
+      const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
+      const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
+      const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
+      for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
+      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.paint(); this.hud.reset(); this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
+      if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
+      // some browsers refuse to capture the mouse straight after Esc; a click on the view tries again
+      setTimeout(() => { if (this.state === 'play' && !this.ctl.locked && !this.test) this.hud.message('Click to take control', '', 6); }, 700);
+    } finally { this.busy = false; }
+  }
+  /** Set by the browser tests, which drive the game without a captured mouse. */
+  test = false;
+  pause(): void { if (this.state !== 'play') return; this.state = 'pause'; this.ctl.release(); this.sound.pause(true); this.ui.pause(this.world); }
+  private async resume(): Promise<void> { this.ui.hideAll(); this.state = 'play'; this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); if (!(await this.ctl.lock()) && !this.test) this.hud.message('Click to take control', '', 6); }
+  private async toMenu(): Promise<void> { this.ctl.release(); this.sound.pause(false); this.state = 'load'; await this.attract(); }
+  private pick(c: string): void { const e = this.world.ents[this.me], n = /^Digit([1-6])$/.exec(c); if (n && !e.alive) { e.nextPrimary = PRIMARIES[Number(n[1]) - 1]; this.s.weapon = e.nextPrimary; save(this.s); } }
+
+  private drive(e: Ent): void {
+    const c = this.ctl, i = e.input, s = this.s; i.fwd = (c.held('forward') ? 1 : 0) - (c.held('back') ? 1 : 0); i.side = (c.held('right') ? 1 : 0) - (c.held('left') ? 1 : 0); i.jump = c.held('jump') || c.hit('jump'); const sh = c.held('sprint');
+    i.crouch = c.held('slide') || c.hit('slide') || (s.autoSprint && sh); if (this.holdFire && !c.mouse[0]) this.holdFire = false; i.fire = !this.holdFire && (c.mouse[0] || c.hit('m0')); i.ads = s.toggleAds ? c.adsOn : c.mouse[2]; i.sprint = (s.autoSprint || sh) && i.fwd > 0 && !i.crouch;
+    i.reload = c.hit('reload'); i.melee = c.hit('melee'); i.frag = c.hit('frag'); if (e.alive) { if (c.hit('swap') || c.wheel !== 0) i.slot = 1 - e.slot; if (c.down.has('Digit1')) i.slot = 0; if (c.down.has('Digit2')) i.slot = 1; } if (!e.alive) c.adsOn = false; c.endTick();
+  }
+
+  private frame = (now: number): void => {
+    requestAnimationFrame(this.frame); const cap = this.s.fps || 72; let dt = (now - this.last) / 1000; if (dt < 1 / cap - 0.0012 || document.hidden || this.lost) return; this.last = now; this.stage.pace(dt); dt = Math.min(dt, 0.1); if (this.state === 'load' || this.state === 'pause' || !this.world) return; this.tick(dt);
+  };
+  /** Advance by dt seconds and draw. */
+  tick(dt: number, draw = true): void {
+    const w = this.world, me = this.me >= 0 ? w.ents[this.me] : null; if (this.state === 'play' || this.state === 'menu') {
+      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); for (const e of w.events) this.event(e, me); if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
+    } if (!draw) return;
+    const a = this.state === 'end' ? 1 : clamp(this.acc / DT, 0, 1), cam = this.stage.camera; let gun = false, W = this.stage.w, H = this.stage.h;
+    if (me) gun = this.playerCam(me, a, dt, w); else this.showCam(w, dt);
+    cam.updateMatrixWorld(); this.sound.listen(cam.position.x, cam.position.y, cam.position.z, this.camAt.yaw);
+    this.stage.draw(w, a, dt, this.me, !!me && me.alive, w.zoneContestedNow ? 0xffb040 : w.zoneOwner < 0 ? 0xffffff : w.zoneOwner === (me?.team ?? 0) ? 0x40c0e0 : 0xf04030);
+    if (me && gun) gun = this.stage.vm.update(me, cam.position, cam.quaternion, dt, w.time, this.stage.probes, W / H);
+    if (me && this.state !== 'end') this.hud.update(w, me, cam, this.s, dt, { spread: w.spread(me), scoped: me.alive && me.weapon.scope && me.ads > 0.82, board: this.ctl.held('scores'), W, H, pos: cam.position, yaw: this.camAt.yaw });
+    this.stage.render(gun);
+  }
+  private playerCam(e: Ent, a: number, dt: number, w: World): boolean {
+    const cam = this.stage.camera, base = 2 * Math.atan(Math.tan((this.s.fov * Math.PI) / 360) / (16 / 9)); let yaw = e.yaw + e.rYaw, pitch = clamp(e.pitch + e.rPitch, -1.55, 1.55);
+    if (e.alive) {
+      const x = e.lx + (e.x - e.lx) * a, z = e.lz + (e.z - e.lz) * a, y = e.ly + (e.y - e.ly) * a + e.lh + (e.height - e.lh) * a - EYE_DROP; this.eyeY = Math.abs(y - this.eyeY) > 0.9 ? y : this.eyeY + (y - this.eyeY) * (1 - Math.exp(-dt * (e.grounded ? 24 : 60)));
+      this.dip *= Math.exp(-dt * 9); const zoom = 1 + (e.weapon.zoom - 1) * e.ads * e.ads * (3 - 2 * e.ads); this.fovK += ((e.sprinting ? 0.045 : 0) + (e.sliding ? 0.07 : 0) - this.fovK) * (1 - Math.exp(-dt * 9)); cam.fov = ((2 * Math.atan((Math.tan(base / 2) * (1 + this.fovK)) / zoom)) * 180) / Math.PI;
+      const side = (e.vx * Math.cos(e.yaw) - e.vz * Math.sin(e.yaw)) / 8; this.roll += ((e.sliding ? 0.045 : 0) - side * 0.012 - this.roll) * (1 - Math.exp(-dt * 10)); cam.position.set(x, this.eyeY - this.dip, z); this.deadYaw = yaw; this.deadPitch = pitch;
+    } else {
+      // look over the wreck at whoever did it
+      const k = e.killer >= 0 && e.killer !== e.id ? w.ents[e.killer] : null; if (k) { const dy = wrap(Math.atan2(-(k.x - e.x), -(k.z - e.z)) - this.deadYaw), f = 1 - Math.exp(-dt * 5); this.deadYaw += dy * f; this.deadPitch += (Math.atan2(k.eyeY - e.y - 1.9, Math.hypot(k.x - e.x, k.z - e.z)) - this.deadPitch) * f; } yaw = this.deadYaw; pitch = this.deadPitch; const bx = Math.sin(yaw), bz = Math.cos(yaw); let d = 2.2; if (w.geom.ray(e.x, e.y + 1.6, e.z, bx * 0.97, 0.24, bz * 0.97, d + 0.3, 2)) d = Math.max(0.1, w.geom.hit.t - 0.3); const f = 1 - Math.exp(-dt * 6); cam.position.lerp(new THREE.Vector3(e.x + bx * d, e.y + 1.6 + d * 0.24, e.z + bz * d), f); this.roll *= 1 - f; cam.fov = (base * 180) / Math.PI; this.eyeY = e.y + 1.64;
+    }
+    cam.rotation.set(pitch, yaw, this.roll, 'YXZ'); this.camAt.yaw = yaw; cam.updateProjectionMatrix(); return e.alive && this.state !== 'end';
+  }
+  /** Slow camera for the menu: settle on a high, open spot and follow the nearest fight. */
+  private showCam(w: World, dt: number): void {
+    const c = this.camAt, cam = this.stage.camera, n = w.map.nav; if (w.time - c.t > 11 || c.t < 0) { let b = -1, bs = -1; for (let i = 0; i < 60; i++) { const a = this.rng.int(n.tn); let sc = n.open[a] * 3 + this.rng.next() * 0.5 + (n.ty[a] > 1 ? 0.3 : 0); for (const e of w.ents) if (e.alive && n.see[n.tacAt(e.x, e.y, e.z) * n.tn + a]) sc += 0.35; if (sc > bs) { bs = sc; b = a; } } c.x = n.tx[b]; c.z = n.tz[b]; c.y = Math.min(n.ty[b] + 2.7, w.geom.ceiling(c.x, c.z, n.ty[b]) - 0.4); c.t = w.time; this.lookAt.set(0, 1, 0); let near = 1e9; for (const e of w.ents) { const d = Math.hypot(e.x - c.x, e.z - c.z); if (e.alive && d > 4 && d < near) { near = d; this.lookAt.set(e.x, e.y + 1, e.z); } } }
+    let sx = 0, sy = 0, sz = 0, s = 0; for (const e of w.ents) { if (!e.alive) continue; const d = Math.hypot(e.x - c.x, e.z - c.z), k = (w.time - e.lastShot < 1.5 ? 4 : 1) * Math.exp(-d / 9) * (w.geom.clear(c.x, c.y, c.z, e.x, e.y + 1.5, e.z) ? 6 : 1); sx += e.x * k; sy += (e.y + 1) * k; sz += e.z * k; s += k; } if (s > 0) this.lookAt.lerp(new THREE.Vector3(sx / s, sy / s, sz / s), 1 - Math.exp(-dt * 0.9));
+    const t = (w.time - c.t) * 0.09; cam.position.set(c.x + Math.sin(t) * 0.5, c.y, c.z + Math.cos(t) * 0.5); cam.fov = 58; cam.up.set(0, 1, 0); cam.lookAt(this.lookAt); cam.setViewOffset(this.stage.w, this.stage.h, this.stage.w > 900 ? -this.stage.w * 0.16 : 0, 0, this.stage.w, this.stage.h); c.yaw = Math.atan2(-(this.lookAt.x - c.x), -(this.lookAt.z - c.z)); cam.updateProjectionMatrix();
+  }
+  private finish(): void { this.state = 'end'; this.ctl.release(); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
+  /** "Match me": every kill makes the bots a little better, every death a little worse. */
+  private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); } }
+
+  private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(5, 3.2, 1.4); private cold = new THREE.Color(1.6, 3.6, 4.6);
+  private event(v: Ev, me: Ent | null): void {
+    const w = this.world, st = this.stage, fx = st.fx, so = this.sound, mine = !!me && v.id === me.id && !['pickupReady', 'zone', 'end'].includes(v.type), cam = st.camera.position, menu = !me ? 0.35 : 1, block = (x: number, y: number, z: number) => !w.geom.clear(cam.x, cam.y, cam.z, x, y, z);
+    switch (v.type) {
+      case 'shot': {
+        const e = w.ents[v.id], wp = v.weapon as WeaponId; if (v.first) { if (mine) { st.vm.shot(wp); so.play('gun-' + wp, 0.75); if (wp === 'shotgun') setTimeout(() => so.play('pump', 0.4), 260); if (wp === 'sniper') setTimeout(() => so.play('pump', 0.4), 340); } else { st.robots[v.id].shot(); so.at('gun-' + wp, v.x, v.y, v.z, 0.95 * menu, 85, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } }
+        if (mine) st.vm.muzzle(st.camera, this.vA); else { st.robots[v.id].muzzle(this.vA); if (this.vA.distanceTo(this.vB.set(e.x, e.y + 1.3, e.z)) > 2) this.vA.set(v.x, v.y - 0.1, v.z); }
+        if (v.first) { fx.flash(this.vA.x, this.vA.y, this.vA.z, wp === 'shotgun' || wp === 'sniper' ? 34 : 17, 0.05); if (!mine) fx.sparks(this.vA.x, this.vA.y, this.vA.z, -Math.sin(e.yaw), 0, -Math.cos(e.yaw), 2, 5); if (wp !== 'shotgun' || this.rng.chance(1)) { const r = Math.cos(e.yaw), q = -Math.sin(e.yaw), g = w.geom.ground(e.x, e.z, e.y + 0.1); fx.casing(this.vA.x + Math.sin(e.yaw) * 0.45 + r * 0.04, this.vA.y, this.vA.z + Math.cos(e.yaw) * 0.45 + q * 0.04, r * (1.4 + Math.random()) + e.vx, 1.6 + Math.random(), q * (1.4 + Math.random()) + e.vz, g); } }
+        fx.tracer(this.vA, this.vB.set(v.tx!, v.ty!, v.tz!), !me || w.enemies(me, e) ? this.hot : this.cold); break;
+      }
+      case 'impact': fx.impact(v.x, v.y, v.z, v.nx!, v.ny!, v.nz!, v.mat, v.weapon === 'sniper'); if (this.rng.chance(0.6)) so.at(/steel|plate|grate|panel|crate|drum|beam|coil|furnace|iron|rail/.test(v.mat ?? '') ? 'impact-metal' : 'impact', v.x, v.y, v.z, 0.32 * menu, 26); break;
+      case 'hit': {
+        const o = w.ents[v.other!]; st.robots[v.other!].hurt(); if (me && v.other === me.id) { const f = w.ents[v.id]; if (v.id !== me.id) this.hud.hurt(f.x, f.z, v.amount!); so.play('hurt', 0.5); this.dip = Math.min(0.05, this.dip + 0.02); } else { const d = Math.hypot(v.x - cam.x, v.z - cam.z) || 1; fx.sparks(v.x, v.y, v.z, (cam.x - v.x) / d, 0.3, (cam.z - v.z) / d, v.head ? 12 : 6, 3.6, 1, 0.7, 0.35); }
+        if (mine && v.other !== me!.id) { if (w.time !== this.lastHit) so.play(v.head ? 'head' : 'hit', v.head ? 0.5 : 0.42); this.lastHit = w.time; this.hud.hit(!o.alive, !!v.head); if (this.s.damage) this.hud.damage(this.vA.set(v.x, v.y + 0.25, v.z), v.amount!, !!v.head, o.id); } break;
+      }
+      case 'kill': {
+        const o = w.ents[v.other!], l = Math.hypot(v.nx!, v.nz!) || 1; fx.wreck(v.x, v.y, v.z, v.nx! / l, v.nz! / l); so.at('wreck', v.x, v.y + 1, v.z, 0.7 * menu, 45); if (!me) break; this.hud.kill(w, v, me.id);
+        if (mine && o !== me) { so.play('kill', 0.6); this.adapt(true); this.streakN = w.time - this.streakT < 4 ? this.streakN + 1 : 1; this.streakT = w.time; const many = ['', '', 'Double', 'Triple', 'Quad'][Math.min(4, this.streakN)]; this.hud.message(`${v.head ? 'Headshot on' : 'Destroyed'} ${o.name}`, [many ? `${many} kill` : '', me.stats.streak >= 5 && me.stats.streak % 5 === 0 ? `${me.stats.streak} in a row` : ''].filter(Boolean).join(', ')); } else if (v.other === me.id) { if (v.id !== me.id) this.adapt(false); this.streakN = 0; } break;
+      }
+      case 'step': { const m = this.floor(v.x, v.y, v.z); if (mine) so.play('step-' + m, 0.16 * v.amount!); else so.at('step-' + m, v.x, v.y, v.z, 0.75 * v.amount! * menu, 24, block(v.x, v.y + 0.3, v.z)); break; }
+      case 'jump': if (mine) so.play('jump', 0.2); else so.at('jump', v.x, v.y, v.z, 0.3 * menu, 14); break;
+      case 'land': if (mine) { so.play('land', Math.min(0.5, v.amount! * 0.06)); this.dip = Math.min(0.16, v.amount! * 0.014); } else so.at('land', v.x, v.y, v.z, 0.6 * menu, 20, block(v.x, v.y + 0.3, v.z)); break;
+      case 'slide': if (mine) so.play('slide', 0.3); else so.at('slide', v.x, v.y, v.z, 0.6 * menu, 20, block(v.x, v.y + 0.3, v.z)); if (Math.hypot(v.x - cam.x, v.z - cam.z) < 25) fx.dust(v.x, v.y + 0.05, v.z, 0, 0.2, 0, 5, [0.42, 0.38, 0.34], 0.2); break;
+      case 'reload': { const e = w.ents[v.id], T = WEAPONS[e.weapon.id].reload * 1000, p = (n: string, g: number) => { if (w === this.world && e.alive && e.reloadUntil > 0 && this.state !== 'pause') { if (mine) so.play(n, g); else so.at(n, e.x, e.y + 1.2, e.z, g * 0.9 * menu, 12); } }; setTimeout(() => p('reload-out', 0.4), T * 0.16); setTimeout(() => p('reload-in', 0.45), T * 0.6); setTimeout(() => p('reload-end', 0.45), T * 0.86); break; }
+      case 'swap': if (mine) so.play('swap', 0.3); break; case 'dry': if (mine) so.play('dry', 0.35); break; case 'melee': if (mine) so.play('swing', 0.35); else so.at('swing', v.x, v.y, v.z, 0.4 * menu, 10); break; case 'stab': if (mine) so.play('stab', 0.6); else so.at('stab', v.x, v.y, v.z, 0.7 * menu, 18); break;
+      case 'throw': if (v.weapon === 'launcher') { if (mine) { st.vm.shot('launcher'); so.play('gun-launcher', 0.7); } else { st.robots[v.id].shot(); so.at('gun-launcher', v.x, v.y, v.z, 0.9 * menu, 60, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } } else if (mine) so.play('throw', 0.35); break;
+      case 'bounce': so.at('bounce', v.x, v.y, v.z, 0.6 * menu, 22); break; case 'boom': { fx.boom(v.x, v.y, v.z, 4, w.geom.ground(v.x, v.z, v.y + 0.3)); so.at('boom', v.x, v.y, v.z, 1.3 * menu, 90, block(v.x, v.y + 0.3, v.z)); const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (me && d < 12) this.dip = Math.max(this.dip, 0.09 * (1 - d / 12)); break; }
+      case 'pickup': if (mine) { so.play('pickup', 0.45); this.hud.message('50 shield', '', 1.1); } else so.at('pickup', v.x, v.y, v.z, 0.6 * menu, 24, block(v.x, v.y + 0.5, v.z)); break; case 'zone': if (me) { so.play('horn', 0.22); this.hud.message('The zone has moved', '', 2); } break;
+    }
+  }
+  private floor(x: number, y: number, z: number): 'stone' | 'metal' | 'wood' { const g = this.world.geom; if (g.ray(x, y + 0.3, z, 0, -1, 0, 0.8, 1)) { const m = g.hit.solid!.mat; if (/grate|plate|steel|crate|drum|beam|slab|coil/.test(m)) return 'metal'; if (/wood|barrel/.test(m)) return 'wood'; } return 'stone'; }
+  /** Test hook: when set, a script fills the player's input instead of the keyboard. */
+  auto = false;
+}
