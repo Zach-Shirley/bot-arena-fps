@@ -49,7 +49,7 @@ function cloth(b: Builder, x0: number, x1: number, z0: number, z1: number, tint:
 /** Straight wall with openings: [from, to, 1 for a window or 0 for a door]. `out` is the side that faces the open air. */
 function wall(b: Builder, along: 'x' | 'z', a0: number, a1: number, s0: number, s1: number, h: number, holes: number[][], dado = true): void {
   const span = (m: string, p: number, q: number, y0: number, y1: number, grow: number, o = {}) => { along === 'x' ? b.span(m, p, q, y0, y1, a0 - grow, a1 + grow, o) : b.span(m, a0 - grow, a1 + grow, y0, y1, p, q, o); };
-  const put = (p: number, q: number, y0: number, y1: number) => { if (q - p < 0.01) return; span('plaster', p, q, y0, y1, 0, { tint: LIME }); if (dado && y0 === 0) span('plaster', p, q, 0, Math.min(y1, 0.78), 0.012, { ghost: true, tint: own, skip: '-y', edge: true }); };
+  const put = (p: number, q: number, y0: number, y1: number) => { if (q - p < 0.01) return; span('plaster', p, q, y0, y1, 0, { tint: LIME }); if (dado && y0 === 0) span('plaster', p - 0.012, q + 0.012, 0, Math.min(y1, 0.78), 0.012, { ghost: true, tint: own, skip: '-y', edge: true }); };
   let at = s0;
   for (const [p, q, win] of holes) {
     put(at, p, 0, h); put(p, q, 2.4, h); if (win) put(p, q, 0, 1); at = q;
@@ -152,7 +152,7 @@ function workshop(b: Builder): void {
   b.span('plaster', x0 + 1.9, x1, h, h + 0.25, z0, z1, top).span('plaster', x0, x0 + 1.9, h, h + 0.25, z0, -4.7, top).span('plaster', x0, x0 + 1.9, h, h + 0.25, -0.2, z1, top);
   b.stairs('trim', x0 + t + 0.8, 0, -2.45, 4.5, 3.2, 1.6, { yaw: -H });
   // parapets, open at the bridge and at the outside stair
-  const para = (a: number, c: number, p: number, q: number) => { b.span('plaster', a, c, 3.2, 4.2, p, q, { tint: LIME }).span('tilework', a - 0.03, c + 0.03, 4.12, 4.2, p - 0.03, q + 0.03, { ghost: true, tint: own, edge: true }); };
+  const para = (a: number, c: number, p: number, q: number) => { b.span('plaster', a, c, 3.2, 4.2, p, q, { tint: LIME }).span('tilework', a - 0.03, c + 0.03, 4.12, 4.215, p - 0.03, q + 0.03, { ghost: true, tint: own, edge: true }); };
   for (const [a, c] of [[z0, -2], [-0.4, z1]]) para(x1 - 0.22, x1 - 0.02, a, c);
   para(x0, x1, z1 - 0.22, z1 - 0.02); para(x0 + 0.02, x0 + 0.22, z0, z1); para(-12.5, x1, z0 + 0.02, z0 + 0.22); para(x0, -13.9, z0 + 0.02, z0 + 0.22);
   b.span('plaster', x0 + 0.02, x0 + t, h, 4.2, -4.7, -0.2, { tint: LIME }); // no ledge above the stairs
@@ -202,7 +202,7 @@ function town(b: Builder, side: number): void {
   const T = side ? [CREAM, LIME, SAND, LIME, CREAM] : [LIME, SAND, LIME, CREAM, SAND], hs = side ? [6.6, 8.6, 6.2, 7.8, 6.8] : [7.4, 6.2, 9, 6.6, 8], xs = [-21.6, -13, -4.4, 4.2, 12.6, 21.6], shut = [TURQ, own, LEAF, INDIGO, own];
   for (let i = 0; i < 5; i++) front(b, xs[i], xs[i + 1], hs[i], -14.7, T[i], shut[i], i);
   const zs = [-14.7, -5.2, 4.6, 14.7]; for (let i = 0; i < 3; i++) {
-    const h = [6.4, 8.2, 7][i], z0 = zs[i], z1 = zs[i + 1]; b.span('plaster', -24, -21, 0, h, z0, z1, { tint: T[i + 1] }).span('trim', -24, -20.9, h - 0.2, h, z0, z1, { ghost: true, edge: true, lm: 0.6 }).span('plaster', -21, -20.985, 0, 0.9, z0, z1, { ghost: true, tint: own });
+    const h = [6.4, 8.2, 7][i], z0 = zs[i], z1 = zs[i + 1]; b.span('plaster', -24, -21, 0, h, z0, z1, { tint: T[i + 1] }).span('trim', -24.02, -20.9, h - 0.2, h + 0.02, z0 - 0.02, z1 + 0.02, { ghost: true, edge: true, lm: 0.6 }).span('plaster', -21, -20.985, 0, 0.9, z0, z1, { ghost: true, tint: own });
     for (let k = 0; k < 3; k++) opening(b, -21, 3.4, z0 + (z1 - z0) * (k + 0.5) / 3, H, shut[(i + k) % 5]);
   }
   arcade(b, -21, -9.9); arcade(b, -21, 0.3);
@@ -218,7 +218,7 @@ function town(b: Builder, side: number): void {
   pot(b, -20.5, -6.1, 0, 0.36); pot(b, -20.5, 3.2, 0, 0.36);
 }
 function front(b: Builder, x0: number, x1: number, h: number, z: number, tint: number, shut: number, i: number): void {
-  b.span('plaster', x0, x1, 0, h, z - 3, -14, { tint }).span('trim', x0, x1, h - 0.2, h, z - 3, -13.88, { ghost: true, edge: true, lm: 0.6 });
+  b.span('plaster', x0, x1, 0, h, z - 3, -14, { tint }).span('trim', x0 - 0.02, x1 + 0.02, h - 0.2, h + 0.02, z - 3.02, -13.88, { ghost: true, edge: true, lm: 0.6 });
   b.span('plaster', x0, x1, 0, 0.9, -14, -13.985, { ghost: true, tint: i % 2 ? own : TURQ });
   const n = 3; for (let k = 0; k < n; k++) { opening(b, x0 + (x1 - x0) * (k + 0.5) / n, 3.5, -14, 0, shut); if (h > 7.6 && k !== 1) opening(b, x0 + (x1 - x0) * (k + 0.5) / n, 6, -14, 0, shut, 0.9); }
 }

@@ -16,9 +16,11 @@ Browser shooters are quick to get into, but once you are good at them most lobbi
 
 - **Five bot levels**, plus "Match me", which shifts after every kill so the fight stays close.
 - **Four modes**: free-for-all, team deathmatch, king of the hill and duels. There are also moving targets to practise on.
-- **Two detailed maps**: Steelworks, a compact foundry that is the same from both sides, and Old Town, a hill town at sunset with a gallery over its square. Two plain test maps are included as well.
+- **Three detailed maps**: Steelworks, a compact foundry that is the same from both sides; Old Town, a hill town at sunset with a gallery over its square; and Dye Yard, a small open-air dye works at midday, where two workshops face each other across the vats. Two plain test maps are included as well.
 - **Six main weapons**: assault rifle, SMG, shotgun, burst rifle, sniper rifle and grenade launcher. Everyone also carries a pistol, a knife and two grenades.
 - Sprinting, sliding, slide jumps and air control. Learnable recoil, adjustable sensitivity, field of view and keys.
+
+![Dye Yard](docs/dyeyard.webp)
 
 ![Old Town](docs/oldtown.webp)
 
@@ -53,16 +55,16 @@ Every key except pause can be changed in Settings.
 
 Measured on the simulation with fresh random seeds.
 
-**Each level beats the one below.** First to ten kills, 80 duels per pair on the two main maps:
+**Each level beats the one below.** First to ten kills, 80 duels per pair on Steelworks and Old Town together, and 40 per pair on Dye Yard:
 
-| | Duels won | Share of kills |
-|---|---|---|
-| Level 2 over 1 | 100% | 86% |
-| Level 3 over 2 | 98% | 72% |
-| Level 4 over 3 | 100% | 73% |
-| Level 5 over 4 | 100% | 82% |
+| | Duels won | Share of kills | Dye Yard: duels won | Dye Yard: share of kills |
+|---|---|---|---|---|
+| Level 2 over 1 | 100% | 86% | 100% | 89% |
+| Level 3 over 2 | 98% | 72% | 98% | 75% |
+| Level 4 over 3 | 100% | 73% | 95% | 74% |
+| Level 5 over 4 | 100% | 82% | 100% | 80% |
 
-**Estimated difficulty for people.** These are scripted stand-ins with assumed human reaction times and aim, not real players, so read them as a rough guide. Share of kills over 24 duels each (duels won in brackets):
+**Estimated difficulty for people.** These are scripted stand-ins with assumed human reaction times and aim, not real players, so read them as a rough guide. Share of kills over 24 duels each (duels won in brackets), on Steelworks and Old Town:
 
 | | L1 | L2 | L3 | L4 | L5 |
 |---|---|---|---|---|---|
@@ -73,11 +75,24 @@ Measured on the simulation with fresh random seeds.
 | Strong | 100% (100%) | 90% (100%) | 83% (100%) | 59% (83%) | 27% (4%) |
 | Expert | 98% (100%) | 91% (100%) | 85% (100%) | 75% (100%) | 40% (25%) |
 
-**No side has a clear advantage.** Between equal level 4 bots, one side won 60% of 80 team deathmatches on Steelworks, 45% of 100 in Old Town, and 50% of 24 king of the hill matches on Steelworks. All are within chance, though a small edge can't be ruled out from this many matches.
+And on Dye Yard:
 
-**Bots find their way.** Bots walked to every point on every map in random order over many seeds: 12,414 trips on the current version, none failed. The longest any bot stood still while trying to move, in any test, was 2 seconds.
+| | L1 | L2 | L3 | L4 | L5 |
+|---|---|---|---|---|---|
+| Newcomer | 79% (100%) | 29% (0%) | 13% (0%) | 3% (0%) | 2% (0%) |
+| Casual | 87% (100%) | 49% (50%) | 27% (4%) | 6% (0%) | 4% (0%) |
+| Moderate | 92% (100%) | 65% (100%) | 42% (21%) | 16% (0%) | 4% (0%) |
+| Good | 96% (100%) | 80% (100%) | 62% (83%) | 34% (13%) | 7% (0%) |
+| Strong | 98% (100%) | 89% (100%) | 79% (100%) | 60% (75%) | 21% (0%) |
+| Expert | 98% (100%) | 94% (100%) | 92% (100%) | 75% (100%) | 38% (8%) |
 
-**Enemies can be picked out at range.** A test draws a robot at real sight lines and compares its colours with what is behind it. On Steelworks, 0% to 4% of enemies are hard to see at 10 to 34 metres. The light that does this is drawn on the robot itself, so it does not show through cover.
+**Fights come quickly.** With eight level 4 bots in team deathmatch, someone is killed every 1.4 seconds on Steelworks, 1.5 on Dye Yard and 1.6 in Old Town, and the usual wait before a player's next exchange of shots is 2.4 to 3.1 seconds.
+
+**No side has a clear advantage.** Between equal level 4 bots, one side won 60% of 80 team deathmatches on Steelworks, 45% of 100 in Old Town and 55% of 60 on Dye Yard. In king of the hill it was 50% of 24 on Steelworks and 48% of 60 on Dye Yard. All are within chance, though a small edge can't be ruled out from this many matches.
+
+**Bots find their way.** Bots walked to every point on every map in random order over many seeds: 12,414 trips on the first maps and 8,025 on Dye Yard, none failed. The longest any bot stood still while trying to move, in any test, was 2.4 seconds.
+
+**Enemies can be picked out at range.** A test draws a robot at real sight lines and compares its colours with what is behind it. At 10 to 34 metres, 0% to 4% of enemies are hard to see on Steelworks and none of the 64 tested on Dye Yard. The light that does this is drawn on the robot itself, so it does not show through cover.
 
 The game itself was tested in Chrome on Windows with an automated player: full matches, pausing, settings, rematch, damaged saves, a lost graphics context and a phone-sized screen.
 
@@ -86,8 +101,9 @@ The game itself was tested in Chrome on Windows with an automated player: full m
 - Needs a mouse and keyboard. On a phone you can only watch the bots play.
 - Not tested in Safari or Firefox, or on a real phone.
 - No online play.
-- Steelworks is small and crowded: with level 4 bots, 4% to 8% of lives end within 2.5 seconds of respawning. The worst spawn points reach 14%.
-- Speed was measured on an Intel UHD chip only: about 55 frames a second at 1920x1080 on automatic quality. Quality drops by itself if the game runs slowly.
+- Steelworks is small and crowded: with level 4 bots, 4% to 8% of lives end within 2.5 seconds of respawning. The worst spawn points reach 14%, and 13% on Dye Yard.
+- On Dye Yard, bots make little use of the pigment stores and the lanes beside the workshops.
+- Speed was measured on an Intel UHD chip only: about 60 frames a second on Steelworks and Old Town and about 50 on Dye Yard, at 1920x1080 on medium quality, when nothing else is using the chip. Other programs using it can halve that. Sharpness and quality drop by themselves if the game runs slowly.
 - The first load generates textures and compiles shaders, which takes several seconds on slower machines.
 
 ## Run it
@@ -101,7 +117,7 @@ npm run build      # production files in dist/
 npm test           # quick checks, about a minute
 ```
 
-Longer tools: `tools/ladder.ts` (levels), `tools/fair.ts` (sides and spawns), `tools/player.ts` (difficulty estimate), `tools/deaths.ts` and `tools/cover.ts` (how bots die), `tools/seen.ts` (how well enemies stand out), `tools/sweep.sh` (walking every map), `tools/browser.ts` (the game in a real browser) and `tools/bake.ts` (map lighting).
+Longer tools: `tools/ladder.ts` (levels), `tools/fair.ts` (sides and spawns), `tools/player.ts` (difficulty estimate), `tools/deaths.ts` and `tools/cover.ts` (how bots die), `tools/heat.ts` (where and how often fights happen), `tools/seen.ts` (how well enemies stand out), `tools/versus.ts` and `tools/cost.ts` (frame cost), `tools/flicker.ts` (overlapping surfaces), `tools/sweep.sh` (walking every map), `tools/browser.ts` (the game in a real browser) and `tools/bake.ts` (map lighting).
 
 ## How it was made
 
