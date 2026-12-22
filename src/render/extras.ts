@@ -1,5 +1,6 @@
 /** Scenery that is not made of plain surfaces: sky, sea, plants, fruit, washing lines, the fountain and furnace embers. */
 import * as THREE from 'three';
+import { HDR } from './hdr.ts';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap } from '../sim/maps/types.ts';
 import type { Fx } from './fx.ts';
@@ -80,7 +81,7 @@ export class Extras {
   /** The sky is costly to work out for every pixel. Below high quality it is painted once onto a cube and simply looked up. */
   stillSky(gl: THREE.WebGLRenderer, on: boolean): void {
     if (on && !this.still) {
-      this.shot = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false }); const sc = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, this.live); d.frustumCulled = false; sc.add(d); new THREE.CubeCamera(0.1, 100, this.shot).update(gl, sc);
+      this.shot = new THREE.WebGLCubeRenderTarget(1024, { ...HDR, depthBuffer: false }); const sc = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, this.live); d.frustumCulled = false; sc.add(d); new THREE.CubeCamera(0.1, 100, this.shot).update(gl, sc);
       this.still = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uSky: { value: this.shot.texture } }, vertexShader: this.live.vertexShader, fragmentShader: 'varying vec3 vD; uniform samplerCube uSky; void main(){ gl_FragColor=vec4(textureCube(uSky,vD).rgb,1.); }' });
     }
     this.dome.material = on ? this.still! : this.live;

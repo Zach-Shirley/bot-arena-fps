@@ -84,7 +84,7 @@ function patchSurface(s: THREE.WebGLProgramParametersWithUniforms): void {
     if (eDist < .03) { vec3 dpx=dFdx(vViewPosition), dpy=dFdy(vViewPosition); vec2 a=vec2(dFdx(vEdge.x),dFdy(vEdge.x)), b=vec2(dFdx(vEdge.z),dFdy(vEdge.z)); float det=a.x*b.y-a.y*b.x;
       if (abs(det)>1e-12) { vec3 U=-(dpx*b.y-dpy*b.x)/det, V=-(dpy*a.x-dpx*a.y)/det; float k=.03; vec3 bend=U*(smoothstep(k,0.,vEdge.y)-smoothstep(k,0.,vEdge.x))+V*(smoothstep(k,0.,vEdge.w)-smoothstep(k,0.,vEdge.z)); normal=normalize(normal+bend*.8); } }`)
     .replace('#include <lights_fragment_maps>', surface.level === 0 ? `#ifdef USE_LIGHTMAP
-      vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); irradiance += lightMapTexel.rgb * lightMapIntensity; radiance += lightMapTexel.rgb * lightMapIntensity * .28;
+      vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); irradiance += lightMapTexel.rgb * lightMapIntensity; radiance += lightMapTexel.rgb * lightMapIntensity * .28 + vec3(.13, .1, .09); // shaded bare metal still catches a little of the room
     #endif` : THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', ''))
     .replace('#include <lights_fragment_end>', `#ifdef USE_LIGHTMAP
       ${surface.level === 0 ? '' : 'float lit = dot(lightMapTexel.rgb*lightMapIntensity, vec3(.33)); radiance *= clamp(lit*1.1, .04, 1.6);'}

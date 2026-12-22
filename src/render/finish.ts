@@ -3,10 +3,11 @@
  * The full version takes about fifteen passes, which integrated graphics feel; this takes six, five of them tiny, or one without glow.
  */
 import * as THREE from 'three';
+import { HDR } from './hdr.ts';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 const vert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-const target = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, depthBuffer: false });
+const target = () => new THREE.WebGLRenderTarget(4, 4, { ...HDR, depthBuffer: false });
 const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false }));
 
 export class Finish {

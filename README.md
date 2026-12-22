@@ -2,7 +2,7 @@
 
 A fast first-person arena shooter in the browser, played against bots that are meant to put up a real fight.
 
-**Play: https://zach-shirley.github.io/bot-arena-fps/** (desktop, mouse and keyboard)
+**Play: https://zach-shirley.github.io/bot-arena-fps/** (best with mouse and keyboard; a sideways phone works too)
 
 ![Steelworks](docs/steelworks.webp)
 
@@ -51,6 +51,8 @@ Everything is in [`src/sim/bot`](src/sim/bot). The simulation has no graphics in
 
 Every key except pause can be changed in Settings.
 
+**On a phone**, hold it sideways. The left thumb moves, wherever it lands; pushing all the way forward runs. The right thumb looks, and can keep looking while it holds a button. Fire, Aim, Jump, Crouch, Reload, Grenade, Knife and Swap are round the right thumb, Pause and Scores at the top left. Aim and Crouch stay on until tapped again. Turning the phone upright pauses the match. Settings has look sensitivity and a gentle aim assist, on by default for touch only: looking slows near an enemy in plain view and the view leans slightly toward it while a thumb is down. It never works through walls and never runs with a mouse. Phones start on lighter graphics.
+
 ## Test results
 
 Measured on the simulation with fresh random seeds.
@@ -94,12 +96,12 @@ And on Dye Yard:
 
 **Enemies can be picked out at range.** A test draws a robot at real sight lines and compares its colours with what is behind it. At 10 to 34 metres, 0% to 4% of enemies are hard to see on Steelworks and none of the 64 tested on Dye Yard. The light that does this is drawn on the robot itself, so it does not show through cover.
 
-The game itself was tested in Chrome on Windows with an automated player: full matches, pausing, settings, rematch, damaged saves, a lost graphics context and a phone-sized screen.
+The game itself was tested in Chrome on Windows with an automated player: full matches, pausing, settings, rematch, damaged saves, a lost graphics context, and play with several fingers at once on an emulated phone at 667x375, 844x390 and 932x430. It also loads and starts a match in Playwright's WebKit, the engine family Safari uses.
 
 ## Known limits
 
-- Needs a mouse and keyboard. On a phone you can only watch the bots play.
-- Not tested in Safari or Firefox, or on a real phone.
+- Touch controls have only been tested by emulation, never on a real phone, so comfort, heat and speed there are unknown. Bot levels were tuned for mouse play and will feel harder with thumbs.
+- Not tested in Safari itself or in Firefox.
 - No online play.
 - Steelworks is small and crowded: with level 4 bots, 4% to 8% of lives end within 2.5 seconds of respawning. The worst spawn points reach 14%, and 13% on Dye Yard.
 - Speed was measured on an Intel UHD chip only: about 60 frames a second on Steelworks and Old Town and about 50 on Dye Yard, at 1920x1080 on medium quality, when nothing else is using the chip. Other programs using it can halve that. Sharpness and quality drop by themselves if the game runs slowly.

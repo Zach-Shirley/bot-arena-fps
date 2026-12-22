@@ -1,5 +1,6 @@
 /** Owns the WebGL renderer, the loaded map and everything drawn in it. */
 import * as THREE from 'three';
+import { chooseHdr, HDR } from './hdr.ts';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -18,12 +19,12 @@ type Quality = 'auto' | 'low' | 'medium' | 'high';
 export class Stage {
   readonly far = Robot.far;
   gl: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(70, 1, 0.05, 140); vm = new ViewModel(); fx = new Fx();
-  private composer: EffectComposer; private bloom: UnrealBloomPass; private finish = new Finish(); private vmPass: RenderPass; private view: MapView | null = null; private extras: Extras | null = null; probes!: Probes; map: GameMap | null = null; private env: THREE.WebGLRenderTarget | null = null; private blank: THREE.WebGLRenderTarget | null = null;
+  private composer: EffectComposer; private bloom: UnrealBloomPass; private finish: Finish; private vmPass: RenderPass; private view: MapView | null = null; private extras: Extras | null = null; probes!: Probes; map: GameMap | null = null; private env: THREE.WebGLRenderTarget | null = null; private blank: THREE.WebGLRenderTarget | null = null;
   robots: Robot[] = []; private nades: THREE.Mesh[] = []; private nadeGeo = fragModel(); private nadeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, emissive: 0x500a04 }); private zone: THREE.Mesh; private zoneMat: THREE.ShaderMaterial; private pick: THREE.Group[] = [];
   private quality: 'low' | 'medium' | 'high' = 'high'; private auto = 1; private slow = 0; private frames = 0; w = 1; h = 1; time = 0;
   constructor(canvas: HTMLCanvasElement) {
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); this.gl.toneMapping = THREE.ACESFilmicToneMapping; this.gl.info.autoReset = true;
-    this.composer = new EffectComposer(this.gl, new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, samples: 4 }));
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); this.gl.toneMapping = THREE.ACESFilmicToneMapping; this.gl.info.autoReset = true; chooseHdr(this.gl); this.finish = new Finish();
+    this.composer = new EffectComposer(this.gl, new THREE.WebGLRenderTarget(4, 4, { ...HDR, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera)); this.vmPass = new RenderPass(this.vm.scene, this.vm.camera); this.vmPass.clear = false; this.vmPass.clearDepth = true; this.composer.addPass(this.vmPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.4, 0.6, 1.0); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass()); this.scene.add(this.fx.group);
     this.zoneMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color(1, 1, 1) }, uT: { value: 0 } }, vertexShader: 'varying vec3 vP; varying vec2 vU; void main(){ vU=uv; vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }', fragmentShader: 'varying vec3 vP; varying vec2 vU; uniform vec3 uC; uniform float uT; void main(){ float l=.5+.5*sin((vP.x+vP.z+vP.y)*9.-uT*2.4); float a=pow(max(1.-vU.y,0.),2.2)*(.16+.2*smoothstep(.72,.85,l))+smoothstep(.04,.0,vU.y)*.7; gl_FragColor=vec4(uC*a,a); }' });
@@ -32,10 +33,12 @@ export class Stage {
   /** Name of the graphics chip, for choosing a quality and for the settings page. */
   readonly gpu = (): string => { const c = this.gl.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'), n = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)); return (/ANGLE \([^,]+, ([^,(]+(?:\((?:R|TM)\)[^,(]*)*)/.exec(n)?.[1] ?? n).replace(/\((R|TM)\)/g, '').replace(/Direct3D.*/, '').trim(); };
   private wanted: Quality = 'auto';
-  setQuality(want: Quality): void { this.wanted = want; this.apply(want === 'auto' ? (/Intel|UHD|Iris|Adreno|Mali|PowerVR|Radeon.*Graphics|Vega|SwiftShader|Basic Render|llvmpipe/i.test(this.gpu()) ? 'medium' : 'high') : want); }
+  /** Phones have small, dense screens: light effects, but enough pixels to stay readable. */
+  readonly phone = matchMedia('(pointer: coarse)').matches;
+  setQuality(want: Quality): void { this.wanted = want; this.apply(want === 'auto' ? (this.phone ? 'low' : /Intel|UHD|Iris|Adreno|Mali|PowerVR|Radeon.*Graphics|Vega|SwiftShader|Basic Render|llvmpipe/i.test(this.gpu()) ? 'medium' : 'high') : want); }
   private apply(q: 'low' | 'medium' | 'high'): void { surface.level = { low: 0, medium: 1, high: 2 }[q]; this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m?.userData?.surface) m.needsUpdate = true; }); this.quality = q; this.auto = 1; this.view?.sharp(q === 'high' ? 8 : 2, q === 'high' ? 8 : 1); this.fx.scale = q === 'low' ? 0.5 : 1; const s = q === 'high' ? 4 : 0; this.composer.renderTarget1.samples = this.composer.renderTarget2.samples = s; this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.resize(); this.extras?.stillSky(this.gl, q !== 'high'); }
   resize(): void {
-    this.w = innerWidth; this.h = innerHeight; const want = this.quality === 'low' ? 0.75 : this.quality === 'medium' ? 1 : Math.min(devicePixelRatio, 1.5), cap = Math.sqrt((this.quality === 'high' ? 3.2e6 : 2.1e6) / (this.w * this.h)), r = Math.min(want, cap) * this.auto;
+    this.w = innerWidth; this.h = innerHeight; const want = this.phone ? Math.min(devicePixelRatio, this.quality === 'high' ? 2 : this.quality === 'low' && this.wanted !== 'auto' ? 1 : 1.5) : this.quality === 'low' ? 0.75 : this.quality === 'medium' ? 1 : Math.min(devicePixelRatio, 1.5), cap = Math.sqrt((this.quality === 'high' ? 3.2e6 : 2.1e6) / (this.w * this.h)), r = Math.min(want, cap) * this.auto;
     this.gl.setPixelRatio(r); this.gl.setSize(this.w, this.h, false); this.composer.setPixelRatio(r); this.composer.setSize(this.w, this.h); this.finish.resize(Math.floor(this.w * r), Math.floor(this.h * r)); this.bloom.setSize(this.w * r * 0.5, this.h * r * 0.5); this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
   }
   /** Drop resolution a little when the graphics card cannot keep up. */

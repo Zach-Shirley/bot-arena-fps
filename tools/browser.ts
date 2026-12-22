@@ -1,4 +1,4 @@
-/** End-to-end checks in a real, muted browser. Usage: browser.ts [url] [part]   parts: flow, saves, faults, phone */
+/** End-to-end checks in a real, muted browser. Usage: browser.ts [url] [part]   parts: flow, saves, faults, phone. Thumb play is tested by touch.ts. */
 import { chromium, type Page } from 'playwright-core';
 const url = process.argv[2] ?? 'http://localhost:5186/', part = process.argv[3] ?? 'all'; let bad = 0;
 const check = (n: string, ok: boolean, d: unknown = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}${d !== '' ? '  ' + JSON.stringify(d) : ''}`); };
@@ -13,7 +13,7 @@ const state = (p: Page, s: string, t = 15000) => p.waitForFunction((x) => (windo
 const quiet = { map: 'range', mode: 'duel', level: 1, muted: true, quality: 'low' };
 if (part === 'all' || part === 'flow') {
   const { p, errs } = await open(quiet);
-  await p.click('.big'); check('play starts a match', await state(p, 'play')); check('mouse is captured', await G(p, 'g.ctl.locked'));
+  await p.click('.big'); check('play starts a match', await state(p, 'play')); check('mouse is captured', await G(p, 'g.ctl.locked')); check('no touch buttons or aim help with a mouse', !(await G<boolean>(p, 'g.touch.on')) && !(await p.isVisible('.touch')) && (await G<number>(p, 'g.touch.drag')) === 1);
   await p.waitForFunction(() => (window as any).game.world.live, null, { timeout: 15000 });
   const a = await G<number[]>(p, '[me.x,me.z,me.yaw]'); await p.keyboard.down('KeyW'); await p.waitForTimeout(900); await p.mouse.move(700, 300); await p.mouse.move(820, 300, { steps: 12 }); await p.keyboard.up('KeyW');
   const c = await G<number[]>(p, '[me.x,me.z,me.yaw]'); check('W walks', Math.hypot(c[0] - a[0], c[1] - a[1]) > 1.5, +Math.hypot(c[0] - a[0], c[1] - a[1]).toFixed(1)); check('mouse turns the view', Math.abs(c[2] - a[2]) > 0.02, +(c[2] - a[2]).toFixed(3));
@@ -41,7 +41,7 @@ if (part === 'all' || part === 'faults') {
   await p.evaluate(() => (window as any).game.ext.restoreContext()); await p.waitForTimeout(1500); check('restored graphics offers to resume', await p.isVisible('text=Graphics are back')); await p.click('.sheet .big'); check('play continues after recovery', await state(p, 'play')); await p.waitForTimeout(1500); await p.screenshot({ path: 'shots/restored.png' }); check('no page errors', errs.filter((e) => !/context/i.test(e)).length === 0, errs.slice(0, 4));
 }
 if (part === 'all' || part === 'phone') {
-  const { p, errs } = await open(undefined, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); check('phone says touch is not supported', await p.isVisible('text=needs a mouse and keyboard')); check('phone offers watching, not playing', await p.isVisible('text=Watch the bots') && !(await p.isVisible('[data-a=play]')));
-  check('nothing runs off the side', await p.evaluate(() => [...document.querySelectorAll('.menu *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))); await p.screenshot({ path: 'shots/phone.png' }); await p.tap('text=Watch the bots'); await p.waitForTimeout(800); await p.screenshot({ path: 'shots/phone-watch.png' }); check('no errors on phone', errs.length === 0, errs.slice(0, 3));
+  const { p, errs } = await open(undefined, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); check('upright phone is asked to turn', await p.isVisible('text=Turn your phone sideways to play')); check('phone can play', await p.isVisible('[data-a=play]'));
+  check('nothing runs off the side', await p.evaluate(() => [...document.querySelectorAll('.menu *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))); await p.screenshot({ path: 'shots/phone.png' }); check('no errors on phone', errs.length === 0, errs.slice(0, 3));
 }
 await b.close(); console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);

@@ -20,14 +20,17 @@ export class Hud {
     const br = el('br', r); this.wn = el('wn', br); this.ammo = el('ammo', br); this.an = document.createTextNode(''); this.ammo.append(this.an); this.am = el('', this.ammo, '', 'small'); const n = el('nades', br); this.nadeKey = el('', n, '', 'b'); this.nades = [el('', n, '', 'i'), el('', n, '', 'i')];
     const t = el('top', r); this.top = [el('us', t), el('clock', t), el('them', t)]; this.feed = el('feed', r); this.say = el('say', r); this.zone = el('zone hide', r); this.radar = el('radar', r, '', 'canvas') as HTMLCanvasElement; this.radar.width = this.radar.height = 356; this.rc = this.radar.getContext('2d')!; this.fps = el('fps', r);
     this.tips = el('tips hide', r);
-    this.dead = el('dead hide', r); this.deadH = el('', this.dead, '', 'h3'); this.deadP = el('', this.dead, '', 'p'); const pk = el('pick', this.dead); this.picks = PRIMARIES.map((p, i) => el('', pk, `<b>${i + 1}</b>${WEAPONS[p].name}`, 'span')); this.count = el('count hide', r); this.board = el('board hide', r);
+    this.dead = el('dead hide', r); this.deadH = el('', this.dead, '', 'h3'); this.deadP = el('', this.dead, '', 'p'); const pk = el('pick', this.dead); this.picks = PRIMARIES.map((p, i) => el('', pk, `<b>${i + 1}</b>${WEAPONS[p].name}`, 'span')); this.picks.forEach((p, i) => p.addEventListener('pointerdown', () => this.onPick(i))); this.count = el('count hide', r); this.board = el('board hide', r);
   }
   reset(): void { this.feed.replaceChildren(); this.dirs.replaceChildren(); this.hurts = []; this.nums.replaceChildren(); this.pool = []; this.sayT = 0; this.fired.clear(); this.pulse = 0; this.hitT = 0; }
+  onPick: (i: number) => void = () => {};
   private tipsOn = false;
   /** Key names for the screen. The full list is shown only at the start of a first match. */
-  keys(k: Record<string, string>, name: (c: string) => string, first: boolean): void {
+  keys(k: Record<string, string>, name: (c: string) => string, first: boolean, touch: boolean): void {
+    this.root.parentElement!.classList.toggle('thumbs', touch);
     this.nadeKey.textContent = name(k.frag); this.tipsOn = first; const t = (c: string, l: string) => `<span><b>${esc(c)}</b>${l}</span>`;
     this.tips.innerHTML = t([k.forward, k.left, k.back, k.right].map(name).join(''), 'move') + t(name(k.slide), 'slide') + t(name(k.reload), 'reload') + t(name(k.frag), 'grenade') + t(name(k.melee), 'knife') + t(name(k.scores), 'scores') + t('Esc', 'pause');
+    if (touch) this.tips.innerHTML = t('Left thumb', 'moves') + t('Right thumb', 'looks') + t('Crouch', 'slides while running');
   }
   message(a: string, b = '', time = 1.6): void { this.say.replaceChildren(a); if (b) el('', this.say, '', 'small').textContent = b; this.sayT = time; }
   hit(kill: boolean, head: boolean): void { this.hitT = kill ? 0.32 : 0.16; this.hitm.style.color = kill ? '#ff5a40' : head ? '#ffc65c' : '#fff'; }

@@ -11,6 +11,7 @@ import { EYE_DROP, type Ent } from './sim/player.ts';
 import { Rng, clamp, wrap } from './sim/rng.ts';
 import { PRIMARIES, WEAPONS, type WeaponId } from './sim/weapons.ts';
 import { DT, MODES, World, type Ev, type ModeId } from './sim/world.ts';
+import { Touch } from './touch.ts';
 import { Hud } from './ui/hud.ts';
 import { keyLabel, Screens } from './ui/screens.ts';
 
@@ -20,28 +21,38 @@ const EYES: Record<Settings['enemy'], number> = { red: 0xffb060, orange: 0xfff0a
 const FRIEND = [0x1f7f96, 0x2a8aa0, 0x19708c, 0x2c93a0];
 type State = 'load' | 'menu' | 'play' | 'pause' | 'end';
 
+/** Asks for the lettering straight away. Left to itself, WebKit may only fetch it after the menu is up. */
+const fonts = (): Promise<unknown> => Promise.race([Promise.all(['500 16px Barlow', '600 16px Barlow', ...[500, 600, 700].map((w) => `${w} 16px "Barlow Condensed"`)].map((f) => document.fonts.load(f).catch(() => new Promise((r) => setTimeout(r, 250)).then(() => document.fonts.load(f))))).catch(() => 0), new Promise((r) => setTimeout(r, 3000))]);
+
 export class Game {
-  s: Settings; stage: Stage; sound = new Sound(); ctl: Controls; hud: Hud; ui: Screens; world!: World; state: State = 'load';
+  s: Settings; stage: Stage; sound = new Sound(); ctl: Controls; touch: Touch; hud: Hud; ui: Screens; world!: World; state: State = 'load';
   private acc = 0; private last = 0; private me = 0; private camAt = { x: 0, y: 3, z: 0, t: -1, yaw: 0, pitch: 0 }; private lookAt = new THREE.Vector3(); private eyeY = 0; private roll = 0; private dip = 0; private fovK = 0; private rng = new Rng((Math.random() * 1e9) | 0); private deadYaw = 0; private deadPitch = 0; private lastHit = 0; private streakT = -9; private streakN = 0; private lost = false; private busy = false; private holdFire = false;
   constructor(canvas: HTMLCanvasElement, root: HTMLElement, s: Settings) {
-    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.hud = new Hud(root); this.ui = new Screens(root, s);
+    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.touch = new Touch(root); this.hud = new Hud(root); this.ui = new Screens(root, s); this.ui.touch = this.touch.on;
     this.stage.setQuality(s.quality); this.ui.gpu = this.stage.gpu(); this.stage.vm.bobScale = s.bob; let q = s.quality; let look = s.enemy;
     this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; this.still(); if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy) void this.attract(); };
     this.ui.onPlay = () => void this.play(); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
     this.ctl.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.sens * 0.022 * (Math.PI / 180) * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * (s.invert ? -1 : 1)); };
+    this.touch.onMode = () => { this.ui.touch = this.touch.on; };
+    this.touch.onPause = () => this.pause(); this.hud.onPick = (i) => this.pick(`Digit${i + 1}`);
+    this.touch.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.touchSens * 0.34 * (Math.PI / 180) * this.touch.drag * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * 0.8 * (s.invert ? -1 : 1)); };
     this.ctl.onLock = (on) => { if (!on && this.state === 'play') this.pause(); };
     this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'play') { if (c === 'Escape') this.pause(); else this.pick(c); } };
-    addEventListener('resize', () => { this.stage.resize(); this.still(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
+    addEventListener('resize', () => { this.stage.resize(); this.still(); this.upright(); });
+    document.addEventListener('fullscreenchange', () => { if (this.touch.on && !document.fullscreenElement && this.state === 'play') this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
     addEventListener('pointerdown', () => { this.sound.start(); this.volume(); }, { capture: true });
-    canvas.addEventListener('click', () => { if (this.state === 'play' && !this.ctl.locked) void this.ctl.lock(); });
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.state === 'play') { this.state = 'pause'; this.ctl.release(); } this.ui.message('Graphics stopped', 'The graphics card was reset, often because another program needed it. The match is paused.', 'Reload the game', () => location.reload()); });
+    // phones only allow sound once a finger is lifted
+    addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') this.sound.start(); }, { capture: true });
+    canvas.addEventListener('click', () => { if (this.state === 'play' && !this.touch.on && !this.ctl.locked) void this.ctl.lock(); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.state === 'play') { this.state = 'pause'; this.ctl.release(); this.touch.show(false); } this.ui.message('Graphics stopped', 'The graphics card was reset, often because another program needed it. The match is paused.', 'Reload the game', () => location.reload()); });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; if (this.world && this.state === 'pause') this.ui.message('Graphics are back', 'The match is where you left it.', 'Resume', () => void this.resume()); });
   }
   /** Redraw one frame while the match is paused or over, after a resize or a settings change. */
   private still(): void { if (this.world && !this.lost && (this.state === 'pause' || this.state === 'end')) requestAnimationFrame(() => { if (this.state === 'pause' || this.state === 'end') this.tick(0); }); }
   private volume(): void { this.sound.setVolume(this.s); }
   private step = async (f: number) => { this.ui.loading(0.15 + f * 0.8); await new Promise((r) => setTimeout(r)); };
-  async boot(): Promise<void> { this.ui.loading(0.05); await new Promise((r) => setTimeout(r, 30)); await this.attract(); requestAnimationFrame(this.frame); }
+  async boot(): Promise<void> { this.ui.loading(0.05); await new Promise((r) => setTimeout(r, 30)); await Promise.all([this.attract(), fonts()]); requestAnimationFrame(this.frame); }
 
   /** Bots fight behind the menu so there is something to watch. */
   private async attract(): Promise<void> {
@@ -55,29 +66,55 @@ export class Game {
   private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => (e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]))); }
 
   private async play(): Promise<void> {
-    if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); void this.ctl.lock(); try {
+    if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); if (this.touch.on) this.fill(); else void this.ctl.lock(); try {
       const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
       const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
       const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
-      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown); if (!s.shown) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
+      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown, this.touch.on); if (!s.shown) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
       if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
       if (!(await this.grab())) { this.pause(); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
-    } finally { this.busy = false; }
+    } finally { this.busy = false; } this.upright();
+  }
+  /** Phones: use the whole screen, sideways, where the browser allows it. iPhones do not. */
+  private fill(): void { const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return; d.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => { /* carry on in the page */ }); }
+  private turned = false;
+  /** The buttons need a sideways screen, so an upright phone pauses the match. */
+  private upright(): void {
+    const up = this.touch.on && innerHeight > innerWidth && (this.state === 'play' || this.state === 'pause'); this.ui.turn(up); if (up) { if (this.state === 'play') { this.turned = this.world.time < this.world.startAt; this.pause(); } }
+    else if (this.turned) { this.turned = false; if (this.state === 'pause') void this.resume(); }
   }
   /** Set by the browser tests, which drive the game without a captured mouse. */
   test = false;
-  pause(): void { if (this.state !== 'play') return; this.state = 'pause'; this.ctl.release(); this.sound.pause(true); this.ui.pause(this.world); }
+  pause(): void { if (this.state !== 'play') return; this.state = 'pause'; this.ctl.release(); this.touch.show(false); this.sound.pause(true); this.ui.pause(this.world); }
   /** Browsers refuse to recapture the mouse for about a second after Esc, so keep trying before the match moves again. */
-  private async grab(): Promise<boolean> { for (let i = 0; i < 6; i++) { if (this.ctl.locked || this.test || (await this.ctl.lock())) return true; await new Promise((r) => setTimeout(r, 350)); } return false; }
-  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; const ok = await this.grab(); this.busy = false; if (!ok) { this.ui.message('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue', () => void this.resume()); return; } this.ui.hideAll(); this.state = 'play'; this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
-  private async toMenu(): Promise<void> { this.ctl.release(); this.sound.pause(false); this.state = 'load'; await this.attract(); }
+  private async grab(): Promise<boolean> { for (let i = 0; i < 6; i++) { if (this.touch.on || this.ctl.locked || this.test || (await this.ctl.lock())) return true; await new Promise((r) => setTimeout(r, 350)); } return false; }
+  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; if (this.touch.on) this.fill(); const ok = await this.grab(); this.busy = false; if (!ok) { this.ui.message('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue', () => void this.resume()); return; } this.ui.hideAll(); this.state = 'play'; this.touch.show(this.touch.on); this.upright(); this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
+  private async toMenu(): Promise<void> { this.ctl.release(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; await this.attract(); }
   private pick(c: string): void { const e = this.world.ents[this.me], n = /^Digit([1-6])$/.exec(c); if (n && !e.alive) { e.nextPrimary = PRIMARIES[Number(n[1]) - 1]; this.s.weapon = e.nextPrimary; save(this.s); } }
 
   private drive(e: Ent): void {
     const c = this.ctl, i = e.input, s = this.s; i.fwd = (c.held('forward') ? 1 : 0) - (c.held('back') ? 1 : 0); i.side = (c.held('right') ? 1 : 0) - (c.held('left') ? 1 : 0); i.jump = c.held('jump') || c.hit('jump'); const sh = c.held('sprint');
     i.crouch = c.held('slide') || c.hit('slide') || (s.autoSprint && sh); if (this.holdFire && !c.mouse[0]) this.holdFire = false; i.fire = !this.holdFire && (c.mouse[0] || c.hit('m0')); i.ads = s.toggleAds ? c.adsOn : c.mouse[2]; i.sprint = (s.autoSprint || sh) && i.fwd > 0 && !i.crouch;
-    i.reload = c.hit('reload'); i.melee = c.hit('melee'); i.frag = c.hit('frag'); if (e.alive) { if (c.hit('swap') || c.wheel !== 0) i.slot = 1 - e.slot; if (c.down.has('Digit1')) i.slot = 0; if (c.down.has('Digit2')) i.slot = 1; } if (!e.alive) c.adsOn = false; c.endTick();
+    i.reload = c.hit('reload'); i.melee = c.hit('melee'); i.frag = c.hit('frag'); if (e.alive) { if (c.hit('swap') || c.wheel !== 0) i.slot = 1 - e.slot; if (c.down.has('Digit1')) i.slot = 0; if (c.down.has('Digit2')) i.slot = 1; } if (!e.alive) c.adsOn = false; c.endTick(); if (this.touch.on) this.thumbs(e);
+  }
+  /** Adds what the thumbs are doing to this step's input. A keyboard joined to a tablet keeps working. */
+  private thumbs(e: Ent): void {
+    const t = this.touch; t.out(!e.alive); const i = e.input, now = this.world.time; if (!e.alive) { t.low = t.ads = false; t.slideTill = 0; } if (t.x || t.y) { i.fwd = t.y; i.side = t.x; }
+    if (t.tap('jump')) { t.low = false; t.slideTill = 0; } else if (t.tap('crouch')) { if (Math.hypot(e.vx, e.vz) > 6 && e.grounded) { t.slideTill = now + 0.9; t.low = false; } else t.low = !t.low; }
+    if (t.tap('aim')) t.ads = !t.ads; if (this.holdFire && !t.fire) this.holdFire = false;
+    i.jump ||= t.jump || t.tap('jump'); i.crouch ||= t.low || now < t.slideTill; i.fire ||= t.fire && !this.holdFire; i.ads ||= t.ads; i.sprint = Math.hypot(t.x, t.y) > 0.95 && t.y > 0.5 && !i.crouch && !i.ads;
+    i.reload ||= t.tap('reload'); i.frag ||= t.tap('frag'); i.melee ||= t.tap('melee'); if (e.alive && t.tap('swap')) i.slot = 1 - e.slot; t.endTick(); this.assist(e);
+  }
+  /** Gentle help for thumbs: looking slows near an enemy in plain view, and the view leans slightly toward it. Never through cover, never on its own. */
+  private assist(e: Ent): void {
+    const t = this.touch, w = this.world; t.drag = 1; if (!this.s.assist || !e.alive) return; let best = 0.1, yaw = 0, pitch = 0, edge = 0;
+    for (const o of w.ents) {
+      if (o === e || !o.alive || !w.enemies(e, o)) continue; const dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz), y = o.y + o.height * 0.66; if (d > 32 || d < 1) continue;
+      const a = wrap(Math.atan2(-dx, -dz) - e.yaw - e.rYaw), p = Math.atan2(y - e.eyeY, d) - e.pitch - e.rPitch, off = Math.hypot(a, p * 0.7); if (off < best && w.geom.clear(e.x, e.eyeY, e.z, o.x, y, o.z)) { best = off; yaw = a; pitch = p; edge = 0.2 / d; }
+    }
+    if (best >= 0.1) return; const near = 1 - best / 0.1; t.drag = 1 - 0.4 * near; if (!t.busy) return;
+    const most = 0.26 * DT * near * (e.weapon.scope && e.ads > 0.5 ? 0.4 : 1), pull = (v: number) => (Math.abs(v) <= edge ? 0 : clamp((v - Math.sign(v) * edge) * 0.12, -most, most)); e.look(pull(yaw), pull(pitch) * 0.6);
   }
 
   private frame = (now: number): void => {
@@ -93,7 +130,7 @@ export class Game {
     cam.updateMatrixWorld(); this.sound.listen(cam.position.x, cam.position.y, cam.position.z, this.camAt.yaw);
     this.stage.draw(w, a, dt, this.me, !!me && me.alive, w.zoneContestedNow ? 0xffb040 : w.zoneOwner < 0 ? 0xffffff : w.zoneOwner === (me?.team ?? 0) ? 0x40c0e0 : 0xf04030);
     if (me && gun) gun = this.stage.vm.update(me, cam.position, cam.quaternion, dt, w.time, this.stage.probes, W / H);
-    if (me && this.state !== 'end') this.hud.update(w, me, cam, this.s, dt, { spread: w.spread(me), scoped: me.alive && me.weapon.scope && me.ads > 0.82, board: this.ctl.held('scores'), W, H, pos: cam.position, yaw: this.camAt.yaw });
+    if (me && this.state !== 'end') this.hud.update(w, me, cam, this.s, dt, { spread: w.spread(me), scoped: me.alive && me.weapon.scope && me.ads > 0.82, board: this.ctl.held('scores') || this.touch.board, W, H, pos: cam.position, yaw: this.camAt.yaw });
     if (show) this.stage.render(gun);
   }
   private playerCam(e: Ent, a: number, dt: number, w: World): boolean {
@@ -114,7 +151,7 @@ export class Game {
     let sx = 0, sy = 0, sz = 0, s = 0; for (const e of w.ents) { if (!e.alive) continue; const d = Math.hypot(e.x - c.x, e.z - c.z), k = (w.time - e.lastShot < 1.5 ? 4 : 1) * Math.exp(-d / 9) * (w.geom.clear(c.x, c.y, c.z, e.x, e.y + 1.5, e.z) ? 6 : 1); sx += e.x * k; sy += (e.y + 1) * k; sz += e.z * k; s += k; } if (s > 0) this.lookAt.lerp(new THREE.Vector3(sx / s, sy / s, sz / s), 1 - Math.exp(-dt * 0.9));
     const t = (w.time - c.t) * 0.09; cam.position.set(c.x + Math.sin(t) * 0.5, c.y, c.z + Math.cos(t) * 0.5); cam.fov = 58; cam.up.set(0, 1, 0); cam.lookAt(this.lookAt); cam.setViewOffset(this.stage.w, this.stage.h, this.stage.w > 900 ? -this.stage.w * 0.16 : 0, 0, this.stage.w, this.stage.h); c.yaw = Math.atan2(-(this.lookAt.x - c.x), -(this.lookAt.z - c.z)); cam.updateProjectionMatrix();
   }
-  private finish(): void { this.state = 'end'; this.ctl.release(); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
+  private finish(): void { this.state = 'end'; this.ctl.release(); this.touch.show(false); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
   /** "Match me": every kill makes the bots a little better, every death a little worse. */
   private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); this.s.matched = b.level; } save(this.s); }
 
