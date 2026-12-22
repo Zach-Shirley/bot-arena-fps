@@ -2,7 +2,7 @@ import { Geom, MOVE, RADIUS, SIGHT, SHOT, STEP } from './geom.ts';
 
 const RES = 0.5, H = 1.82, R = RADIUS + 0.05;
 export const WALK = 0, JUMP = 1, DROP = 2;
-const JUMP_UP = 1.32, DROP_MAX = 6;
+const JUMP_UP = 1.26, DROP_MAX = 6;
 
 /** One stop on a planned route. `link` says how to reach it from the stop before. */
 export interface Way { x: number; y: number; z: number; link: number; }
@@ -70,6 +70,10 @@ export class Nav {
         const real = this.geom.ground(x, z, t);
         if (!this.geom.fits(x, z, real, H, R)) continue;
         if (real < last + 0.12) continue;
+        // no balancing on thin walls: a drop on both sides rules a spot out
+        let thin = false;
+        for (const [ax, az] of [[0.3, 0], [0, 0.3]]) if (this.geom.ground(x + ax, z + az, real, 0.3, 0.05) < real - 0.6 && this.geom.ground(x - ax, z - az, real, 0.3, 0.05) < real - 0.6) thin = true;
+        if (thin) continue;
         last = real;
         const id = this.px.length;
         this.px.push(x); this.py.push(real); this.pz.push(z);
@@ -97,7 +101,7 @@ export class Nav {
           if (Math.abs(dy) <= STEP * (near ? 1 : 0)) {
             const mx = (x + bx) / 2, mz = (z + bz) / 2, my = Math.max(y, this.py[b]);
             const gy = g.ground(mx, mz, my);
-            if (Math.abs(gy - (y + this.py[b]) / 2) < 0.42 && g.fits(mx, mz, gy, H, R - 0.03)) { out.push({ to: b, c: Math.hypot(d, dy), k: WALK }); walked = true; }
+            if (Math.abs(gy - (y + this.py[b]) / 2) < 0.42 && g.fits(mx, mz, gy, H, R - 0.03)) { out.push({ to: b, c: Math.hypot(d, dy) + (Math.abs(dy) > 0.36 && Math.abs(gy - (y + this.py[b]) / 2) > 0.09 ? 2.5 : 0), k: WALK }); walked = true; }
           } else if (dy > STEP && dy <= JUMP_UP && d <= 1.6) {
             // room to rise where we stand, and to move across at the new height
             if (g.ceiling(x, z, y) - y < H + dy + 0.15) continue;
@@ -178,7 +182,7 @@ export class Nav {
     for (let i = 1; i <= n; i++) {
       const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
       const g = this.geom.ground(x, z, y);
-      if (Math.abs(g - y) > 0.36 || !this.geom.fits(x, z, g, H, R - 0.02)) return false;
+      if (Math.abs(g - y) > 0.31 || !this.geom.fits(x, z, g, H, R - 0.02)) return false;
       y = g;
     }
     return Math.abs(y - by) < 0.5;
@@ -227,7 +231,7 @@ export class Nav {
         const ng = ga + c;
         if (this.seen[b] !== run || ng < this.g[b]) {
           this.seen[b] = run; this.g[b] = ng; this.from[b] = a; this.fromKind[b] = this.kind[e];
-          this.push(b, ng + Math.hypot(this.px[b] - gx, this.pz[b] - gz, this.py[b] - gy));
+          this.push(b, ng + 1.2 * Math.hypot(this.px[b] - gx, this.pz[b] - gz, this.py[b] - gy));
         }
       }
     }

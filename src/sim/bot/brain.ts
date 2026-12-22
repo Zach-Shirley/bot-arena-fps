@@ -42,7 +42,7 @@ export class Brain implements Controller {
   private danger: Float32Array | null = null;
   private visited: number[] = [];
   /** Test counters. */
-  jams = 0; longestJam = 0;
+  jams = 0; longestJam = 0; jamAt: number[][] = [];
 
   constructor(level: number | Skill, seed: number, traits?: Partial<Traits>) {
     this.level = typeof level === 'number' ? level : 0;
@@ -542,12 +542,18 @@ export class Brain implements Controller {
     } else if (this.wi < this.way.length) {
       let p = this.way[this.wi], dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
       const next = this.way[this.wi + 1], tight = next && next.link !== 0 ? 0.28 : 0.5;
-      const lev = Math.abs(p.y - e.y) < 0.9;
-      if (d < tight && (lev || p.link === DROP) && (p.link !== JUMP || e.grounded)) {
+      const lev = Math.abs(p.y - e.y) < 0.9, before = this.way[this.wi - 1];
+      if (p.link === DROP && e.y > p.y + 0.4 && before && d < 1.2) {
+        // step clear of the edge rather than stopping on it
+        dx = p.x - before.x; dz = p.z - before.z; d = Math.hypot(dx, dz);
+        if (d < 0.1) { dx = 1; d = 1; }
+        mx = dx / d; mz = dz / d;
+      } else if (d < tight && lev && (p.link !== JUMP || (e.grounded && Math.abs(p.y - e.y) < 0.4))
+        && (d < 0.2 || !next || next.link !== 0 || n.straight(e.x, e.y, e.z, next.x, next.y, next.z))) {
         this.wi++;
         if (this.wi < this.way.length) { p = this.way[this.wi]; dx = p.x - e.x; dz = p.z - e.z; d = Math.hypot(dx, dz); }
       }
-      if (this.wi < this.way.length) {
+      if (this.wi < this.way.length && !mx && !mz) {
         mx = dx / (d || 1); mz = dz / (d || 1);
         if (p.link === JUMP && e.grounded && p.y > e.y + 0.4 && d < 1.9) inp.jump = !e.prev.jump;
         let rest = d; for (let i = this.wi; i + 1 < this.way.length && rest < 9; i++) rest += Math.hypot(this.way[i + 1].x - this.way[i].x, this.way[i + 1].z - this.way[i].z);
@@ -577,7 +583,7 @@ export class Brain implements Controller {
     else {
       const stuck = t - this.spotT; this.longestJam = Math.max(this.longestJam, stuck);
       if (stuck > 0.55 && this.jam === 0) { this.jam = 1; inp.jump = true; }
-      else if (stuck > 1.0 && this.jam === 1) { this.jam = 2; this.jams++; const g = this.goalTac; this.goalTac = -1; if (g >= 0) this.goTo(w, e, g, null); }
+      else if (stuck > 1.0 && this.jam === 1) { this.jam = 2; this.jams++; this.jamAt.push([e.x, e.y, e.z, this.way[this.wi]?.x ?? 0, this.way[this.wi]?.y ?? 0, this.way[this.wi]?.z ?? 0, this.way[this.wi]?.link ?? -1]); const g = this.goalTac; this.goalTac = -1; if (g >= 0) this.goTo(w, e, g, null); }
       else if (stuck > 1.6 && this.jam === 2) { this.jam = 3; this.way = []; this.goalTac = -1; this.plan = 'roam'; this.nextThink = t; }
       else if (stuck > 2.4) { this.spotT = t - 0.5; this.jam = 0; }
     }

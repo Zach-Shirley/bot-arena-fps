@@ -147,9 +147,10 @@ export function stepMove(e: Ent, geom: Geom, dt: number, snd: MoveSounds): void 
       const c = geom.ceiling(e.x, e.z, e.y);
       if (ny + e.height > c) { ny = c - e.height; e.vy = 0; }
     }
-    if (e.vy <= 0 && ny <= g) {
-      if (e.vy < -2.5) snd.land(e, -e.vy);
-      ny = g; e.vy = 0; e.grounded = true;
+    if (ny <= g) {
+      // jumping up a slope: the ground can rise faster than the jump does
+      if (e.vy <= 0) { if (e.vy < -2.5) snd.land(e, -e.vy); e.vy = 0; e.grounded = true; }
+      ny = g;
     }
     e.y = ny;
   }
