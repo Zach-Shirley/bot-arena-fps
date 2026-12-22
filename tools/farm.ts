@@ -18,7 +18,7 @@ export function runJob(j: Job): Result {
     rows: w.ents.map((e) => { const b = w.brains[e.id] as Brain; return { level: e.skill, weapon: e.primary, team: e.team, jams: b.jams, longest: b.longestJam, ...e.stats }; }),
   };
 }
-export async function farm(jobs: Job[], workers = Number(process.env.WORKERS ?? 4)): Promise<Result[]> {
+export async function farm(jobs: Job[], workers = Number(process.env.WORKERS ?? 2)): Promise<Result[]> {
   const out: Result[] = new Array(jobs.length); let next = 0;
   await Promise.all(Array.from({ length: Math.min(workers, jobs.length) }, () => new Promise<void>((done, fail) => {
     const k = new Worker(fileURLToPath(import.meta.url), { workerData: { farm: true } });

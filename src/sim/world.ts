@@ -28,7 +28,7 @@ export const N_SHOT = 0, N_STEP = 1, N_ACT = 2, N_BOOM = 3;
 
 export interface Shot { id: number; owner: number; team: number; kind: 'frag' | 'shell'; x: number; y: number; z: number; vx: number; vy: number; vz: number; lx: number; ly: number; lz: number; die: number; bounced: number; }
 
-export interface Controller { think(w: World, e: Ent): void; onSpawn?(w: World, e: Ent): void; onHurt?(w: World, e: Ent, from: Ent | null, dmg: number): void; onDeath?(w: World, e: Ent): void; }
+export interface Controller { think(w: World, e: Ent): void; onSpawn?(w: World, e: Ent): void; onHurt?(w: World, e: Ent, from: Ent | null, dmg: number): void; onDeath?(w: World, e: Ent): void; /** A hit this one landed, exactly what a hit marker tells a player. */ onLanded?(w: World, e: Ent, id: number, dmg: number): void; }
 
 export class World implements MoveSounds {
   map: GameMap; geom: Geom; mode: Mode; rng: Rng;
@@ -73,6 +73,15 @@ export class World implements MoveSounds {
   land(e: Ent, v: number): void { this.ev('land', e.id, e.x, e.y, e.z, { amount: v }); this.noise(e, 8 + v, N_STEP); }
   slide(e: Ent): void { this.ev('slide', e.id, e.x, e.y, e.z); this.noise(e, 16, N_STEP); }
 
+  private around: number[][] = [];
+  /** Share of the floor within a few steps of a spawn that someone can see right now. */
+  private overlooked(i: number, o: Ent): number {
+    const n = this.map.nav, s = this.map.spawns[i];
+    const near = (this.around[i] ??= Array.from({ length: n.tn }, (_, a) => a).filter((a) => Math.hypot(n.tx[a] - s.x, n.tz[a] - s.z) < 4.5 && Math.abs(n.ty[a] - s.y) < 1.2));
+    if (!near.length) return 0;
+    const at = n.tacAt(o.x, o.y, o.z) * n.tn; let c = 0; for (const a of near) c += n.see[at + a] ? 1 : 0; return c / near.length;
+  }
+
   spawn(e: Ent): void {
     const S = this.map.spawns;
     let best = -1, bs = -1e9;
@@ -85,7 +94,7 @@ export class World implements MoveSounds {
         const d = Math.hypot(o.x - s.x, o.z - s.z, (o.y - s.y) * 2);
         if (d < 1.6) score -= 200;
         if (this.enemies(e, o)) {
-          near = Math.min(near, d);
+          near = Math.min(near, d); if (d < 34) score -= 26 * this.overlooked(i, o);
           if (d < 34 && this.geom.clear(o.x, o.eyeY, o.z, s.x, s.y + 1.3, s.z)) score -= d < 9 ? 60 : 34;
         } else if (this.mode.teams) score -= Math.min(d, 30) * 0.16;
       }
@@ -324,6 +333,7 @@ export class World implements MoveSounds {
       if (head) from.stats.heads++;
       const r = o.hurtBy.get(from.id); if (r) { r.dmg += dmg; r.t = this.time; } else o.hurtBy.set(from.id, { dmg, t: this.time });
     }
+    if (from !== o) this.brains[from.id]?.onLanded?.(this, from, o.id, dmg);
     const dead = o.hp <= 0.01;
     this.ev('hit', from.id, x, y, z, { other: o.id, amount: dmg, head, weapon });
     if (!dead) { this.brains[o.id]?.onHurt?.(this, o, from === o ? null : from, dmg); return; }

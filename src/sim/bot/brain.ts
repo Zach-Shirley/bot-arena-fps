@@ -41,6 +41,10 @@ export class Brain implements Controller {
   private prob: Float32Array | null = null; private tmp: Float32Array | null = null; private probFor = -1; private probT = 0;
   private danger: Float32Array | null = null;
   private visited: number[] = [];
+  // the trade so far: damage landed on each enemy (from hit markers) and taken just now
+  private landed = new Map<number, { dmg: number; t: number }>(); private took = 0; private tookT = -9;
+  /** Where enemies have been met this match. Kept across lives, so a favourite spot stops being safe. */
+  private haunts: Float32Array | null = null; private hauntT = 0;
   /** Test counters. */
   jams = 0; longestJam = 0; jamAt: number[][] = [];
 
@@ -52,12 +56,19 @@ export class Brain implements Controller {
     this.favourite = traits?.weapon ?? null;
   }
 
+  onLanded(w: World, _e: Ent, id: number, dmg: number): void { const l = this.landed.get(id); if (l && w.time - l.t < 6) { l.dmg += dmg; l.t = w.time; } else this.landed.set(id, { dmg, t: w.time }); }
+  /** Health the bot would guess an enemy has left, going only by the hits it has landed. */
+  private guessHp(w: World, id: number): number { const l = this.landed.get(id); return l && w.time - l.t < 6 ? Math.max(5, 100 - l.dmg) : 100; }
+  private noteHaunt(w: World, x: number, y: number, z: number, k: number): void { const n = w.map.nav, h = (this.haunts ??= new Float32Array(n.tn)); h[n.tacAt(x, y, z)] += k; }
   onSpawn(w: World, e: Ent): void {
+    this.landed.clear(); this.took = 0;
     this.beliefs.clear(); this.target = null; this.way = []; this.plan = 'roam'; this.fragPlan = null; this.pain = null; this.prob = null; this.probFor = -1;
     this.vyaw = this.vpitch = this.fx = this.fy = 0; this.nextThink = 0; this.lookYaw = e.yaw; this.lookPitch = 0; this.jam = 0; this.spotT = w.time; this.spotX = e.x; this.spotZ = e.z;
     this.nextFrag = w.time + this.rng.range(2, 5); this.coverTill = this.holdTill = this.lowTill = 0; this.peekFrom = -1;
   }
-  onDeath(_w: World, e: Ent): void {
+  onDeath(w: World, e: Ent): void {
+    // remembers where it was killed from, if it ever saw or felt where that was
+    const b = e.killer >= 0 && e.killer !== e.id ? this.beliefs.get(e.killer) : null; if (b && w.time - b.t < 3) this.noteHaunt(w, b.x, b.y, b.z, 3);
     if (this.favourite === null || this.rng.chance(0.2)) e.nextPrimary = pickWeapon(this.rng);
   }
   onHurt(w: World, e: Ent, from: Ent | null, dmg: number): void {
@@ -66,7 +77,7 @@ export class Brain implements Controller {
     const d = Math.hypot(from.x - e.x, from.z - e.z), err = 0.06 + this.s.hearErr;
     const at = w.time + this.s.react * 0.75;
     if (!this.pain || this.pain.at < w.time - 0.3) this.pain = { x: from.x + this.rng.gauss() * d * err, y: from.y, z: from.z + this.rng.gauss() * d * err, id: from.id, at };
-    void dmg;
+    this.took = w.time - this.tookT > 1.5 ? dmg : this.took + dmg; this.tookT = w.time;
   }
 
   private belief(id: number): Belief {
@@ -123,6 +134,7 @@ export class Brain implements Controller {
   private recall(w: World, o: Ent, b: Belief): void {
     const back = Math.round(this.s.lag / DT), slot = ((w.tick - back) % HIST + HIST) % HIST, h = o.hist, i = slot * HSTRIDE;
     b.x = h[i]; b.y = h[i + 1]; b.z = h[i + 2]; b.vx = h[i + 3]; b.vz = h[i + 4]; b.h = h[i + 5]; b.t = b.seen = w.time;
+    if (w.time > this.hauntT) { this.hauntT = w.time + 0.5; if (this.haunts) for (let a = 0; a < this.haunts.length; a++) this.haunts[a] *= 0.99; this.noteHaunt(w, b.x, b.y, b.z, 0.4); }
   }
 
   private listen(w: World, e: Ent): void {
@@ -182,7 +194,7 @@ export class Brain implements Controller {
       }
       sum += q[a];
     }
-    if (sum < 0.02) { this.prob = null; this.probFor = -1; const b = this.beliefs.get(this.probFor); if (b) b.t = -99; return; }
+    if (sum < 0.02) { const b = this.beliefs.get(this.probFor); if (b && w.time - b.seen > 1) b.t = -99; this.prob = null; this.probFor = -1; return; }
     for (let a = 0; a < T; a++) p[a] = q[a] / sum;
   }
 
@@ -262,21 +274,21 @@ export class Brain implements Controller {
       if (away >= 0 && this.plan !== 'dodge') { this.goalTac = -1; this.goTo(w, e, away, null); this.plan = 'dodge'; this.coverTill = g.die + 0.2; }
       return;
     }
-    if (this.plan === 'dodge' && t < this.coverTill) return;
+    if (this.plan === 'dodge' && t < this.coverTill && !(sees && this.arrived)) return;
 
     const bt = b ? n.tacAt(b.x, b.y, b.z) : -1;
     // break off to heal or reload
     if (b && t - b.t < 6 && (low || (empty && sees && this.dist(e, b) > 5)) && t > this.lowTill) {
       this.lowTill = t + 1.2;
-      const winning = sees && w.ents[b.id].hp < 40 && !empty; // seen it smoke: finish the job
+      const winning = sees && this.guessHp(w, b.id) < 40 && !empty; // finish the job
       if (r.chance(s.cover) && !(winning && r.chance(this.bold))) {
-        const c = this.findCover(w, e, bt, 15);
+        const c = this.findCover(w, e, bt, sees ? 9 : 15); // in plain view a long run is a long time with your back turned
         if (c >= 0) { this.goalTac = -1; this.goTo(w, e, c, this.setDanger(w, bt, 2.2)); this.plan = 'cover'; this.coverTill = t + 5.5; this.peekFrom = n.tacAt(e.x, e.y, e.z); return; }
       }
     }
     if (this.plan === 'cover' && t < this.coverTill) {
       const hidden = !sees, healed = e.hp > 78 && !empty;
-      if (sees && this.arrived && this.dist(e, b!) < 7) this.plan = 'fight'; // cornered
+      if (sees && this.arrived) this.plan = 'fight'; // found: stand and shoot no longer works, so move and fight
       else if (!(healed && hidden)) { if (this.arrived && hidden && e.mags[0] < e.weapon.mag * 0.7) this.wantReload = true; return; }
     }
 
@@ -318,7 +330,8 @@ export class Brain implements Controller {
       if (this.probFor !== b.id || !this.prob) this.seedProb(w, b);
       if (this.plan === 'fight') {
         this.peekFrom = n.tacAt(e.x, e.y, e.z);
-        if (r.chance(0.55 * s.cover * (1.1 - this.bold)) && e.mags[0] > 0) { this.plan = 'hold'; this.holdTill = t + r.range(0.7, 2.4); this.way = []; this.goalTac = -1; if (r.chance(0.5 * s.agile)) this.crouchTill = this.holdTill; return; }
+        const weak = this.guessHp(w, b.id) < 45 && e.hp > 40; // it ran off hurt: go after it before it heals
+        if (!(weak && r.chance(s.cover)) && r.chance(0.55 * s.cover * (1.1 - this.bold)) && e.mags[0] > 0) { this.plan = 'hold'; this.holdTill = t + r.range(0.7, 2.4); this.way = []; this.goalTac = -1; if (r.chance(0.5 * s.agile)) this.crouchTill = this.holdTill; return; }
         this.plan = 'hunt'; this.goalTac = -1; this.way = [];
       }
       if (this.plan === 'hold' && t < this.holdTill) return;
@@ -342,6 +355,7 @@ export class Brain implements Controller {
       for (let i = 0; i < 14; i++) {
         const a = r.int(T), d = Math.hypot(n.tx[a] - e.x, n.tz[a] - e.z);
         let sc = r.next() * 10 - Math.abs(d - 16) * 0.5 + (n.ty[a] > 2.5 ? 2 : 0);
+        if (this.haunts) sc += Math.min(7, this.haunts[a] * 1.6) * s.search;
         for (const v of this.visited) if (Math.hypot(n.tx[a] - n.tx[v], n.tz[a] - n.tz[v]) < 7) sc -= 5;
         if (w.mode.teams) for (const o of w.ents) if (o !== e && o.alive && o.team === e.team) { const m = Math.hypot(n.tx[a] - o.x, n.tz[a] - o.z); if (m < 6) sc -= 3; }
         if (sc > bs) { bs = sc; best = a; }
@@ -373,6 +387,13 @@ export class Brain implements Controller {
     if (!r.chance(s.strafe)) this.strafe = 0;
     else if (this.strafe === 0) this.strafe = r.chance(0.5) ? 1 : -1;
     else if (r.chance(0.72)) this.strafe = -this.strafe;
+    // losing the trade: keep shooting, but sidestep towards whichever side has a corner to slip behind
+    const losing = e.reloadUntil > 0 || (t - this.tookT < 1 && e.hp + e.shield < this.guessHp(w, b.id) - 15);
+    if (losing && r.chance(s.cover)) {
+      const n = w.map.nav, at = n.tacAt(b.x, b.y, b.z) * n.tn, fx = (b.x - e.x) / (d || 1), fz = (b.z - e.z) / (d || 1);
+      const hid = (k: number) => { for (const q of [1.3, 2.4]) { const x = e.x - fz * k * q, z = e.z + fx * k * q; if (n.at(x, e.y, z, 0.75) < 0) return 0; if (!n.see[at + n.tacAt(x, e.y, z)]) return 3 - q; } return 0; };
+      const l = hid(-1), q = hid(1); if (l || q) { this.strafe = q > l ? 1 : l > q ? -1 : this.strafe || 1; this.strafeTill = t + 0.45; }
+    }
     this.range = d > best[1] ? 1 : d < best[0] ? -0.8 : r.chance(0.3 * this.bold) ? 0.6 : 0;
     if (d > best[1] && s.cover > 0.5 && e.weapon.id !== 'shotgun' && e.weapon.id !== 'smg') this.range = 0.5;
     if (r.chance(s.agile * 0.22) && d < 16) this.crouchTill = t + r.range(0.25, 0.6);

@@ -77,6 +77,9 @@ export function steelworks(): MapDef {
     slabs(b, -5.2, 0, 9.2, 3.2, 1.6, 4, 0.06); slabs(b, -14.2, 0, 13.9, 1.4, 1.8, 6, 0);
     b.cyl('drum', -7.3, 0, 9.3, 0.34, 0.95).cyl('drum', -13.7, 0, 9.6, 0.34, 0.95, { tint: 0x9c2a20 });
 
+    // work lights over the coils and by the stairs, so nobody hides in plain dark
+    for (const [x, z] of [[-11.8, 14.7], [-5, 14.7], [-3, -14.7]]) { b.lamp(x, 3.9, z - Math.sign(z) * 0.5, WARM, 15, 0.25); b.span('lampglow', x - 0.5, x + 0.5, 3.9, 4.05, Math.min(z, z + Math.sign(z) * 0.12), Math.max(z, z + Math.sign(z) * 0.12), { ghost: true, lm: 0.3 }); }
+
     // ---- machines that split the lanes ----
     mill(b, -9.4, 6.1); press(b, -9, -6.6);
     b.box('crate', -12.4, 0, -0.1, 1.4, 1.2, 2.6, { edge: true }).box('crate', -12.4, 1.2, 0.5, 1.2, 1.1, 1.2, { edge: true, yaw: 0.15, tint: 0x9aa6b0 });
@@ -113,7 +116,7 @@ export function steelworks(): MapDef {
     const E = -Math.PI / 2;
     b.spawn(-21, -10.8, E).spawn(-21, -1, E).spawn(-21, 3.6, E).spawn(-21, 10.8, E);
     b.spawn(-18.4, 7.6, Math.PI).spawn(-18.4, -5, 0);
-    b.spawn(-14.9, -7.5, E).spawn(-17.8, 13.6, E).spawn(-9.8, -12.4, E).spawn(-7.4, 14.2, E);
+    b.spawn(-17.7, -8.2, E).spawn(-17.8, 13.6, E).spawn(-9.8, -12.4, E).spawn(-7.4, 14.2, E);
     b.pickup(0, -3.15, 1.1, 40);
   });
 
@@ -136,7 +139,7 @@ export function steelworks(): MapDef {
   b.extra('sparks', 0, 5.6, 0).extra('embers', 0, 1, 0);
   return b.done('steelworks', 'Steelworks', 'Small foundry hall. Tight lanes round a live furnace, the same from both sides.', false, [-24, -16, 24, 16], 10.5, {
     skyTop: [0.1, 0.17, 0.34], skyHorizon: [0.3, 0.36, 0.5], ground: [0.05, 0.05, 0.05],
-    fog: 0x1d1512, fogDensity: 0.009, exposure: 1.4, bloom: 0.26, sky: 'hall', sound: 'foundry', density: 9,
+    fog: 0x1d1512, fogDensity: 0.009, exposure: 1.55, bloom: 0.26, sky: 'hall', sound: 'foundry', density: 9,
   });
 }
 
