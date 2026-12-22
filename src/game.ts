@@ -116,7 +116,7 @@ export class Game {
   /** "Match me": every kill makes the bots a little better, every death a little worse. */
   private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); } }
 
-  private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(2.3, 1.1, 0.4); private cold = new THREE.Color(0.6, 1.5, 2.1);
+  private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(2.3, 1.1, 0.4); private cold = new THREE.Color(0.45, 1.1, 1.6);
   private event(v: Ev, me: Ent | null): void {
     const w = this.world, st = this.stage, fx = st.fx, so = this.sound, mine = !!me && v.id === me.id && !['pickupReady', 'zone', 'end'].includes(v.type), cam = st.camera.position, menu = !me ? 0.35 : 1, block = (x: number, y: number, z: number) => !w.geom.clear(cam.x, cam.y, cam.z, x, y, z);
     switch (v.type) {
