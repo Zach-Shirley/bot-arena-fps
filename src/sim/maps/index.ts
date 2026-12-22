@@ -1,11 +1,12 @@
 import { Geom } from '../geom.ts';
 import { Nav } from '../nav.ts';
+import { dyeYard } from './dyeyard.ts';
 import { oldTown } from './oldtown.ts';
 import { steelworks } from './steelworks.ts';
 import { aimRange, movementYard } from './tests.ts';
 import type { GameMap, MapDef } from './types.ts';
 
-export const MAPS: Record<string, () => MapDef> = { steelworks, oldtown: oldTown, yard: movementYard, range: aimRange };
+export const MAPS: Record<string, () => MapDef> = { steelworks, oldtown: oldTown, dyeyard: dyeYard, yard: movementYard, range: aimRange };
 export const MAP_IDS = Object.keys(MAPS);
 const cache = new Map<string, GameMap>();
 
