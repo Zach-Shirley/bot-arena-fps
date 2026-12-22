@@ -32,6 +32,12 @@ function emit(b: Buf, p: Patch, W: number, H: number, flip: boolean): void {
   }
 }
 
+/** Shared by every baked surface: how much shader work to do, and muzzle flashes and explosions as cheap diffuse light. */
+export const surface = { level: 2, pos: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, col: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] } };
+/** Adds muzzle flashes and explosions to a six-way probe, so robots and the held gun catch them too. */
+export function flashInto(c: Float32Array, x: number, y: number, z: number): void {
+  for (let i = 0; i < 3; i++) { const p = surface.pos.value[i], k = surface.col.value[i]; if (k.x <= 0) continue; const dx = p.x - x, dy = p.y - y, dz = p.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 121) continue; const l = Math.sqrt(d2) || 1, g = (0.32 / (d2 + 0.6)) * (1 - d2 / 121), w = [dx, -dx, dy, -dy, dz, -dz]; for (let a = 0; a < 6; a++) { const f = g * Math.max(0.1, w[a] / l); c[a * 3] += k.x * f; c[a * 3 + 1] += k.y * f; c[a * 3 + 2] += k.z * f; } }
+}
 export interface MapView { group: THREE.Group; anim: THREE.MeshStandardMaterial[]; dispose(): void; lm: THREE.Texture; }
 export async function buildMapView(map: GameMap, aniso: number, step: (f: number) => Promise<void>): Promise<MapView> {
   const ps = toPatches(map), size = layout(ps, map.look.density), bufs = new Map<string, Buf>();
@@ -46,32 +52,39 @@ export async function buildMapView(map: GameMap, aniso: number, step: (f: number
     if (M.glow) { m.emissive.setRGB(...M.glow); m.emissiveMap = t.glow; if (name === 'molten') anim.push(m); }
     if (M.glow && !M.tint) m.vertexColors = false;
     if (name === 'screen') { m.onBeforeCompile = patchSurface; }
-    m.onBeforeCompile = patchSurface; m.customProgramCacheKey = () => 'surface';
+    m.onBeforeCompile = patchSurface; m.customProgramCacheKey = () => 'surface' + surface.level; m.userData.surface = true; m.depthFunc = THREE.LessEqualDepth;
     const mesh = new THREE.Mesh(g, m); mesh.matrixAutoUpdate = false; mesh.userData.mat = name; group.add(mesh);
   }
+  // depth first, so the expensive surface shader runs once per pixel however many walls lie behind each other
+  const all: number[] = []; for (const o of group.children) { const g = (o as THREE.Mesh).geometry.attributes.position.array as Float32Array; for (let i = 0; i < g.length; i++) all.push(g[i]); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(all, 3)); const depth = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 2 })); depth.renderOrder = -20; depth.matrixAutoUpdate = false; group.add(depth);
   return { group, anim, lm, dispose() { group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); lm.dispose(); } };
 }
 
 /** Shader changes for baked surfaces: worn rounded edges, broad colour variation, and reflections dimmed where the bake is dark. */
 function patchSurface(s: THREE.WebGLProgramParametersWithUniforms): void {
+  s.uniforms.uFp = surface.pos; s.uniforms.uFc = surface.col; const lite = surface.level < 2;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 edge; varying vec4 vEdge; varying vec3 vWp;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge; vWp = position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-    varying vec4 vEdge; varying vec3 vWp;
+    varying vec4 vEdge; varying vec3 vWp; uniform vec3 uFp[3]; uniform vec3 uFc[3];
     float h3(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
     float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-    float wide = n3(vWp*.55)*.6 + n3(vWp*1.7)*.4; diffuseColor.rgb *= .8 + .4*wide;
+    ${lite ? 'float wide = n3(vWp*.8);' : 'float wide = n3(vWp*.55)*.6 + n3(vWp*1.7)*.4;'} diffuseColor.rgb *= .8 + .4*wide;
     float eDist = min(min(vEdge.x,vEdge.y),min(vEdge.z,vEdge.w));
-    float wear = (1.-smoothstep(.0,.028,eDist)) * step(.35, n3(vWp*9.));
+    float wear = (1.-smoothstep(.0,.028,eDist))${lite ? '*.7' : ' * step(.35, n3(vWp*9.))'};
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*1.5+.035, wear*.65);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     if (eDist < .03) { vec3 dpx=dFdx(vViewPosition), dpy=dFdy(vViewPosition); vec2 a=vec2(dFdx(vEdge.x),dFdy(vEdge.x)), b=vec2(dFdx(vEdge.z),dFdy(vEdge.z)); float det=a.x*b.y-a.y*b.x;
       if (abs(det)>1e-12) { vec3 U=-(dpx*b.y-dpy*b.x)/det, V=-(dpy*a.x-dpx*a.y)/det; float k=.03; vec3 bend=U*(smoothstep(k,0.,vEdge.y)-smoothstep(k,0.,vEdge.x))+V*(smoothstep(k,0.,vEdge.w)-smoothstep(k,0.,vEdge.z)); normal=normalize(normal+bend*.8); } }`)
-    .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', ''))
+    .replace('#include <lights_fragment_maps>', surface.level === 0 ? `#ifdef USE_LIGHTMAP
+      vec4 lightMapTexel = texture2D( lightMap, vLightMapUv ); irradiance += lightMapTexel.rgb * lightMapIntensity; radiance += lightMapTexel.rgb * lightMapIntensity * .28;
+    #endif` : THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', ''))
     .replace('#include <lights_fragment_end>', `#ifdef USE_LIGHTMAP
-      float lit = dot(lightMapTexel.rgb*lightMapIntensity, vec3(.33)); radiance *= clamp(lit*1.1, .04, 1.6);
+      ${surface.level === 0 ? '' : 'float lit = dot(lightMapTexel.rgb*lightMapIntensity, vec3(.33)); radiance *= clamp(lit*1.1, .04, 1.6);'}
     #endif
+    for (int i=0;i<3;i++) if (uFc[i].x > 0.) { vec3 q = uFp[i]-vWp; float d2 = dot(q,q); if (d2 < 121.) irradiance += uFc[i] * max(.15, dot(normalize(q), inverseTransformDirection(normal, viewMatrix))) / (d2+.15) * (1.-d2/121.); }
     #include <lights_fragment_end>`);
 }
 

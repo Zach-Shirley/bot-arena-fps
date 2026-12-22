@@ -7,7 +7,7 @@ import type { Ent } from '../sim/player.ts';
 import { wrap } from '../sim/rng.ts';
 import type { WeaponId } from '../sim/weapons.ts';
 import { gun, paint } from './guns.ts';
-import { probeMaterial, type Probes } from './mapmesh.ts';
+import { probeMaterial, type Probes, flashInto } from './mapmesh.ts';
 
 type RGB = [number, number, number];
 const JOINT: RGB = [0.03, 0.03, 0.034], SHELL: RGB = [1, 1, 1], PALE: RGB = [0.42, 0.4, 0.38], STEEL: RGB = [0.16, 0.165, 0.175];
@@ -83,7 +83,7 @@ export class Robot {
     if (!e.alive) { if (this.wasAlive) this.shatter(e); this.wasAlive = false; this.tumble(dt, geom); return; }
     const x = e.lx + (e.x - e.lx) * a, y = e.ly + (e.y - e.ly) * a, z = e.lz + (e.z - e.lz) * a, h = e.lh + (e.height - e.lh) * a, sp = e.speed;
     if (!this.wasAlive) { this.wasAlive = true; this.pieces = []; for (const k in this.p) { this.p[k].visible = true; this.p[k].scale.setScalar(1); } this.gunHold.visible = true; this.gunHold.scale.setScalar(1); this.hipYaw = e.yaw; this.bobY = y; }
-    this.cube.value.set(probes.at(x, y + 1, z)); this.setGun(e.weapon.id);
+    this.cube.value.set(probes.at(x, y + 1, z)); flashInto(this.cube.value, x, y + 1.1, z); this.setGun(e.weapon.id);
     this.bobY += (y - this.bobY) * Math.min(1, dt * 22); if (Math.abs(y - this.bobY) > 0.6) this.bobY = y;
     this.root.position.set(x, this.bobY, z); this.root.rotation.set(0, 0, 0); this.root.quaternion.identity();
     const yaw = e.yaw, pitch = e.pitch, sy = Math.sin(yaw), cy = Math.cos(yaw), fwdV = -(e.vx * sy + e.vz * cy), back = fwdV < -0.5;

@@ -25,18 +25,20 @@ export class Game {
   private acc = 0; private last = 0; private me = 0; private camAt = { x: 0, y: 3, z: 0, t: -1, yaw: 0, pitch: 0 }; private lookAt = new THREE.Vector3(); private eyeY = 0; private roll = 0; private dip = 0; private fovK = 0; private rng = new Rng((Math.random() * 1e9) | 0); private deadYaw = 0; private deadPitch = 0; private lastHit = 0; private streakT = -9; private streakN = 0; private lost = false; private busy = false; private holdFire = false;
   constructor(canvas: HTMLCanvasElement, root: HTMLElement, s: Settings) {
     this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.hud = new Hud(root); this.ui = new Screens(root, s);
-    this.stage.setQuality(s.quality); let q = s.quality; let look = s.enemy;
-    this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy) void this.attract(); };
+    this.stage.setQuality(s.quality); this.ui.gpu = this.stage.gpu(); this.stage.vm.bobScale = s.bob; let q = s.quality; let look = s.enemy;
+    this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; this.still(); if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy) void this.attract(); };
     this.ui.onPlay = () => void this.play(); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
     this.ctl.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.sens * 0.022 * (Math.PI / 180) * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * (s.invert ? -1 : 1)); };
     this.ctl.onLock = (on) => { if (!on && this.state === 'play') this.pause(); };
-    this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'end' && c === 'Enter' && !this.busy) void this.play(); if (this.state === 'play') this.pick(c); };
-    addEventListener('resize', () => this.stage.resize()); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
+    this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'play') this.pick(c); };
+    addEventListener('resize', () => { this.stage.resize(); this.still(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
     addEventListener('pointerdown', () => { this.sound.start(); this.volume(); }, { capture: true });
     canvas.addEventListener('click', () => { if (this.state === 'play' && !this.ctl.locked) void this.ctl.lock(); });
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; if (this.state === 'play') { this.state = 'pause'; this.ctl.release(); } this.ui.message('Graphics stopped', 'The graphics card was reset, often because another program needed it. The match is paused.', 'Reload the game', () => location.reload()); });
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; if (this.world && this.state === 'pause') this.ui.message('Graphics are back', 'The match is where you left it.', 'Resume', () => void this.resume()); });
   }
+  /** Redraw one frame while the match is paused or over, after a resize or a settings change. */
+  private still(): void { if (this.world && !this.lost && (this.state === 'pause' || this.state === 'end')) requestAnimationFrame(() => { if (this.state === 'pause' || this.state === 'end') this.tick(0); }); }
   private volume(): void { this.sound.setVolume(this.s); }
   private step = async (f: number) => { this.ui.loading(0.15 + f * 0.8); await new Promise((r) => setTimeout(r)); };
   async boot(): Promise<void> { this.ui.loading(0.05); await new Promise((r) => setTimeout(r, 30)); await this.attract(); requestAnimationFrame(this.frame); }
@@ -53,12 +55,12 @@ export class Game {
   private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => (e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]))); }
 
   private async play(): Promise<void> {
-    if (this.busy) return; this.busy = true; this.sound.start(); void this.ctl.lock(); try {
+    if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); void this.ctl.lock(); try {
       const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
       const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
       const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
-      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.paint(); this.hud.reset(); this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
+      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.sound.pause(false);
       if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
       if (!(await this.grab())) { this.pause(); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
     } finally { this.busy = false; }
@@ -84,7 +86,7 @@ export class Game {
   /** Advance by dt seconds and draw. Tests pass show = false to update everything without drawing. */
   tick(dt: number, show = true): void {
     const w = this.world, me = this.me >= 0 ? w.ents[this.me] : null; if (this.state === 'play' || this.state === 'menu') {
-      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); for (const e of w.events) this.event(e, me); if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
+      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); for (const e of w.events) this.event(e, me); this.reloadSounds(w, me); if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
     }
     const a = this.state === 'end' ? 1 : clamp(this.acc / DT, 0, 1), cam = this.stage.camera; let gun = false, W = this.stage.w, H = this.stage.h;
     if (me) gun = this.playerCam(me, a, dt, w); else this.showCam(w, dt);
@@ -104,7 +106,7 @@ export class Game {
       // look over the wreck at whoever did it
       const k = e.killer >= 0 && e.killer !== e.id ? w.ents[e.killer] : null; if (k) { const dy = wrap(Math.atan2(-(k.x - e.x), -(k.z - e.z)) - this.deadYaw), f = 1 - Math.exp(-dt * 5); this.deadYaw += dy * f; this.deadPitch += (Math.atan2(k.eyeY - e.y - 1.9, Math.hypot(k.x - e.x, k.z - e.z)) - this.deadPitch) * f; } yaw = this.deadYaw; pitch = this.deadPitch; const bx = Math.sin(yaw), bz = Math.cos(yaw); let d = 2.2; if (w.geom.ray(e.x, e.y + 1.6, e.z, bx * 0.97, 0.24, bz * 0.97, d + 0.3, 2)) d = Math.max(0.1, w.geom.hit.t - 0.3); const f = 1 - Math.exp(-dt * 6); cam.position.lerp(new THREE.Vector3(e.x + bx * d, e.y + 1.6 + d * 0.24, e.z + bz * d), f); this.roll *= 1 - f; cam.fov = (base * 180) / Math.PI; this.eyeY = e.y + 1.64;
     }
-    cam.rotation.set(pitch, yaw, this.roll, 'YXZ'); this.camAt.yaw = yaw; cam.updateProjectionMatrix(); return e.alive && this.state !== 'end';
+    cam.rotation.set(pitch, yaw, this.roll, 'YXZ'); this.camAt.yaw = yaw; if (cam.view?.enabled) cam.clearViewOffset(); cam.updateProjectionMatrix(); return e.alive && this.state !== 'end';
   }
   /** Slow camera for the menu: settle on a high, open spot and follow the nearest fight. */
   private showCam(w: World, dt: number): void {
@@ -114,7 +116,7 @@ export class Game {
   }
   private finish(): void { this.state = 'end'; this.ctl.release(); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
   /** "Match me": every kill makes the bots a little better, every death a little worse. */
-  private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); } }
+  private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); this.s.matched = b.level; } save(this.s); }
 
   private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(2.3, 1.1, 0.4); private cold = new THREE.Color(0.45, 1.1, 1.6);
   private event(v: Ev, me: Ent | null): void {
@@ -139,13 +141,15 @@ export class Game {
       case 'jump': if (mine) so.play('jump', 0.2); else so.at('jump', v.x, v.y, v.z, 0.3 * menu, 14); break;
       case 'land': if (mine) { so.play('land', Math.min(0.5, v.amount! * 0.06)); this.dip = Math.min(0.16, v.amount! * 0.014); } else so.at('land', v.x, v.y, v.z, 0.6 * menu, 20, block(v.x, v.y + 0.3, v.z)); break;
       case 'slide': if (mine) so.play('slide', 0.3); else so.at('slide', v.x, v.y, v.z, 0.6 * menu, 20, block(v.x, v.y + 0.3, v.z)); if (Math.hypot(v.x - cam.x, v.z - cam.z) < 25) fx.dust(v.x, v.y + 0.05, v.z, 0, 0.2, 0, 5, [0.42, 0.38, 0.34], 0.2); break;
-      case 'reload': { const e = w.ents[v.id], T = WEAPONS[e.weapon.id].reload * 1000, p = (n: string, g: number) => { if (w === this.world && e.alive && e.reloadUntil > 0 && this.state !== 'pause') { if (mine) so.play(n, g); else so.at(n, e.x, e.y + 1.2, e.z, g * 0.9 * menu, 12); } }; setTimeout(() => p('reload-out', 0.4), T * 0.16); setTimeout(() => p('reload-in', 0.45), T * 0.6); setTimeout(() => p('reload-end', 0.45), T * 0.86); break; }
+      case 'reload': this.reloads = this.reloads.filter((r) => r.id !== v.id); { const e = w.ents[v.id], T = WEAPONS[e.weapon.id].reload; for (const [n, k, g] of [['reload-out', 0.16, 0.4], ['reload-in', 0.6, 0.45], ['reload-end', 0.86, 0.45]] as const) this.reloads.push({ id: v.id, n, at: w.time + T * k, g }); } break;
       case 'swap': if (mine) so.play('swap', 0.3); break; case 'dry': if (mine) so.play('dry', 0.35); break; case 'melee': if (mine) so.play('swing', 0.35); else so.at('swing', v.x, v.y, v.z, 0.4 * menu, 10); break; case 'stab': if (mine) so.play('stab', 0.6); else so.at('stab', v.x, v.y, v.z, 0.7 * menu, 18); break;
       case 'throw': if (v.weapon === 'launcher') { if (mine) { st.vm.shot('launcher'); so.play('gun-launcher', 0.7); } else { st.robots[v.id].shot(); so.at('gun-launcher', v.x, v.y, v.z, 0.9 * menu, 60, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } } else if (mine) so.play('throw', 0.35); break;
       case 'bounce': so.at('bounce', v.x, v.y, v.z, 0.6 * menu, 22); break; case 'boom': { fx.boom(v.x, v.y, v.z, 4, w.geom.ground(v.x, v.z, v.y + 0.3)); so.at('boom', v.x, v.y, v.z, 1.3 * menu, 90, block(v.x, v.y + 0.3, v.z)); const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (me && d < 12) this.dip = Math.max(this.dip, 0.09 * (1 - d / 12)); break; }
       case 'pickup': if (mine) { so.play('pickup', 0.45); this.hud.message('50 shield', '', 1.1); } else so.at('pickup', v.x, v.y, v.z, 0.6 * menu, 24, block(v.x, v.y + 0.5, v.z)); break; case 'zone': if (me) { so.play('horn', 0.22); this.hud.message('The zone has moved', '', 2); } break;
     }
   }
+  private reloads: { id: number; n: string; at: number; g: number }[] = [];
+  private reloadSounds(w: World, me: Ent | null): void { if (!this.reloads.length) return; this.reloads = this.reloads.filter((r) => { const e = w.ents[r.id]; if (!e?.alive || e.reloadUntil <= 0 || w.over || r.at - w.time > 6) return false; if (w.time < r.at) return true; if (e === me) this.sound.play(r.n, r.g); else this.sound.at(r.n, e.x, e.y + 1.2, e.z, r.g * 0.9 * (me ? 1 : 0.35), 12); return false; }); }
   private floor(x: number, y: number, z: number): 'stone' | 'metal' | 'wood' { const g = this.world.geom; if (g.ray(x, y + 0.3, z, 0, -1, 0, 0.8, 1)) { const m = g.hit.solid!.mat; if (/grate|plate|steel|crate|drum|beam|slab|coil/.test(m)) return 'metal'; if (/wood|barrel/.test(m)) return 'wood'; } return 'stone'; }
   /** Test hook: when set, a script fills the player's input instead of the keyboard. */
   auto = false;

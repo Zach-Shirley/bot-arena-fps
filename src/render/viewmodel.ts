@@ -24,7 +24,7 @@ export class ViewModel {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(52, 1, 0.01, 5);
   private rig = new THREE.Group(); private hold = new THREE.Group(); private body: THREE.Mesh; private mag: THREE.Mesh; private slide: THREE.Mesh; private left: THREE.Mesh; private right: THREE.Mesh; private frag: THREE.Mesh; private knife: THREE.Mesh; private flash: THREE.Mesh; private dot: THREE.Mesh;
   private cube = { value: new Float32Array(18) }; private weapon: WeaponId | null = null; private bob = 0; private kick = 0; private kickR = 0; private swayX = 0; private swayY = 0; private run = 0; private airY = 0; private flashT = 0; private lastYaw = 0; private lastPitch = 0; private slideK = 0;
-  bobScale = 1; light = new THREE.PointLight(0xffb060, 0, 2, 2);
+  private pin = new THREE.Vector3(); bobScale = 1; light = new THREE.PointLight(0xffb060, 0, 2, 2);
   constructor() {
     const m = probeMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.55 }, this.cube);
     this.body = new THREE.Mesh(undefined, m); this.mag = new THREE.Mesh(undefined, m); this.slide = new THREE.Mesh(undefined, m); this.left = new THREE.Mesh(arm(true), m); this.right = new THREE.Mesh(arm(false), m); this.frag = new THREE.Mesh(fragModel(), m);
@@ -72,6 +72,8 @@ export class ViewModel {
     } else if (id === 'shotgun') { const p = cl((time - e.lastShot - 0.2) / 0.38); if (p < 1 && e.lastShot > 0) { const s = Math.sin(p * Math.PI) * 0.1; this.mag.position.z = s; L.z += s; H.rotation.x += Math.sin(p * Math.PI) * 0.05; } }
     else if (id === 'sniper') { const p = cl((time - e.lastShot - 0.28) / 0.55); if (p < 1 && e.lastShot > 0) { this.slide.position.z = Math.sin(p * Math.PI) * 0.09; H.rotation.z -= Math.sin(p * Math.PI) * 0.16; H.position.y -= Math.sin(p * Math.PI) * 0.02; } }
     else if (pist) this.slide.position.z = Math.max(0, 1 - (time - e.lastShot) / 0.09) * 0.032;
+    // while aiming, everything turns about the sight, so the dot always marks where shots go
+    if (re < 0 && e.ads > 0.3) { H.updateMatrix(); const p = this.pin.copy(g.sight).applyMatrix4(H.matrix); H.position.x -= p.x * ads; H.position.y -= p.y * ads; }
     // left hand: knife or grenade when used, else on the gun
     H.updateMatrix(); this.left.visible = true; const me = (time - e.meleeAt) / MELEE.time, fr = (time - e.fragAt) / 0.5; this.knife.visible = me >= 0 && me < 1; this.frag.visible = fr >= 0 && fr < 0.45;
     if (this.knife.visible) { const k = ease(cl(me * 4.2)), b = ease(cl((me - 0.45) / 0.55)); H.position.y -= 0.12 * k * (1 - b); H.rotation.z -= 0.3 * k * (1 - b); const x = -0.3 + 0.44 * k - 0.35 * b, y = -0.1 - 0.05 * k - 0.35 * b, z = -0.4 - 0.12 * k * (1 - b); this.left.position.set(x, y, z); this.left.rotation.set(-0.1, -0.7 + 1.1 * k, 1.1, 'YXZ'); this.knife.position.set(x + 0.0, y - 0.0, z - 0.07); this.knife.rotation.set(0.1, -1.2 + 1.7 * k, 1.35, 'YXZ'); }

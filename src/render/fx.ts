@@ -27,7 +27,7 @@ export class Fx {
     const soft = canvasTex(64, (c, n) => { const r = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); r.addColorStop(0, 'rgba(0,0,0,.72)'); r.addColorStop(0.45, 'rgba(0,0,0,.42)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, n, n); });
     const dec = (t: THREE.Texture, n: number) => { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n); m.frustumCulled = false; m.count = 0; m.renderOrder = 1; this.group.add(m); return m; };
     this.brass.frustumCulled = false; this.brass.count = 0; this.group.add(this.brass); this.marks = dec(hole, 160); this.scorch = dec(burn, 16); this.blobs = dec(soft, 16);
-    for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffb060, 0, 11, 2); this.lights.push(l); this.group.add(l); }
+    for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffb060, 0, 11, 2); this.lights.push(l); }
   }
   private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, r: number, g: number, b: number, a: number, size: number, life: number, kind: number, grow = 0, grav = 0, drag = 0, floor = -99): void {
     let i = this.n; if (i >= MAX) i = Math.floor(Math.random() * MAX); else this.n++;

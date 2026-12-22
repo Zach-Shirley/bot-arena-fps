@@ -6,7 +6,7 @@ mkdirSync('shots', { recursive: true });
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 try {
   const p = await b.newPage({ viewport: { width: 1600, height: 900 } }), errs: string[] = []; p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => errs.push('PAGE ' + e.message + (e.stack ?? '').slice(0, 400)));
-  await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, mode, weapon, muted: true, quality: 'high', level: 3 });
+  await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, mode, weapon, muted: true, quality: process.env.Q ?? 'high', level: 3 });
   await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 });
   await p.evaluate(() => { (window as any).game.test = true; }); await p.click('.big'); await p.waitForFunction(() => (window as any).game.state === 'play');
   await p.evaluate(() => { const g = (window as any).game, w = g.world, B = w.brains.find((x: any) => x)!.constructor; if (w.mode.id !== 'practice') { w.brains[0] = new B(5, 77); g.auto = true; } });
