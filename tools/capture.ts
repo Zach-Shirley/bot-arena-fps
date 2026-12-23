@@ -1,0 +1,57 @@
+/**
+ * Full screen, mouse capture and recovery, in a real visible Chrome. Playwright and headless mode both pretend the window has focus,
+ * so this talks to Chrome directly. The window takes the screen: run it when nobody is using the PC. It stops if someone touches it.
+ * Usage: capture.ts <url> [start|cases|match|keys|hold|old] [seconds]
+ */
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const url = process.argv[2], part = process.argv[3] ?? 'cases', secs = Number(process.argv[4] ?? 125), port = 9400 + Math.floor(Math.random() * 400), dir = mkdtempSync(join(tmpdir(), 'capture-'));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)); let bad = 0;
+const check = (n: string, ok: boolean, d: unknown = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}${d !== '' ? '  ' + JSON.stringify(d) : ''}`); };
+const chrome = spawn(`${process.env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`, [`--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--mute-audio', ...(process.env.HEADLESS ? ['--headless=new'] : []), '--no-first-run', '--no-default-browser-check', '--disable-features=Translate', '--window-size=1100,700', '--window-position=60,60', 'about:blank'], { stdio: 'ignore' });
+const get = async (p: string) => (await fetch(`http://127.0.0.1:${port}${p}`)).json() as Promise<any>;
+const attach = (u: string) => new Promise<{ send: (m: string, p?: object) => Promise<any>; close(): void }>((ok, no) => { const ws = new WebSocket(u), wait = new Map<number, (v: any) => void>(); let id = 0; ws.onmessage = (e) => { const m = JSON.parse(String(e.data)); wait.get(m.id)?.(m); wait.delete(m.id); }; ws.onerror = no; ws.onopen = () => ok({ send: (method, params = {}) => new Promise((r, j) => { const n = ++id, t = setTimeout(() => j(new Error('no answer to ' + method)), 20000); wait.set(n, (m) => { clearTimeout(t); m.error ? j(new Error(method + ': ' + m.error.message)) : r(m.result); }); ws.send(JSON.stringify({ id: n, method, params })); }), close: () => ws.close() }); });
+try {
+  for (let i = 0; ; i++) { try { await get('/json/version'); break; } catch (e) { if (i > 40) throw e; await sleep(250); } }
+  const br = await attach((await get('/json/version')).webSocketDebuggerUrl), tab = (await get('/json')).find((t: any) => t.type === 'page'), p = await attach(tab.webSocketDebuggerUrl);
+  const ev = async <T>(x: string): Promise<T> => { const r = await p.send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'page error'); return r.result.value; };
+  const until = async (x: string, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(60)) if (await ev<boolean>(x)) return true; return false; };
+  const click = async (sel: string | [number, number]) => { const [x, y] = typeof sel === 'string' ? await ev<[number, number]>(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`) : sel; for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); };
+  const key = async (code: string, k: string, vk: number, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) { await p.send('Input.dispatchKeyEvent', { type, code, key: k, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers }).catch(() => {}); await sleep(40); } };
+  const look = () => ev<any>(`({state:game.state,mouse:!!document.pointerLockElement,full:!!document.fullscreenElement,keys:!!game.ctl.captured,focus:document.hasFocus(),w:innerWidth===screen.width&&innerHeight===screen.height,t:+game.world.time.toFixed(2)})`);
+  const all = (v: any) => v.state === 'play' && v.mouse && v.full && v.keys && (v.w || !!process.env.HEADLESS);
+  await p.send('Page.enable'); if (process.env.HEADLESS) await p.send('Emulation.setFocusEmulationEnabled', { enabled: true }); await p.send('Page.bringToFront'); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `if(!sessionStorage.x){sessionStorage.x=1;localStorage.setItem('bot-arena-fps:settings',JSON.stringify({map:'range',mode:'practice',level:1,muted:true,quality:'low',v:2,shown:true}))}` });
+  await p.send('Page.navigate', { url }); await until(`window.game?.state==='menu'`, 60000);
+  await ev(`(()=>{window.log=[];const t0=performance.now(),op=Element.prototype.requestPointerLock,of=Element.prototype.requestFullscreen,n=(k)=>log.push([Math.round(performance.now()-t0),k,game.state,document.hasFocus()]);Element.prototype.requestPointerLock=function(o){n('ask mouse');const r=op.call(this,o);r?.then(()=>n('got mouse'),(e)=>n('no mouse: '+e.message));return r};Element.prototype.requestFullscreen=function(o){n('ask full');const r=of.call(this,o);r.then(()=>n('got full'),(e)=>n('no full: '+e.message));return r};addEventListener('blur',()=>n('blur'));addEventListener('focus',()=>n('focus'));document.addEventListener('pointerlockchange',()=>n('mouse '+!!document.pointerLockElement));document.addEventListener('fullscreenchange',()=>n('full '+!!document.fullscreenElement));document.addEventListener('visibilitychange',()=>n('hidden '+document.hidden))})()`);
+  await click('.go .big'); await until(`game.state==='play'`, 20000); await sleep(1500); const start = await look(); console.log('start', JSON.stringify(start), JSON.stringify(await ev('log')), await ev(`document.querySelector('.sheet').innerText.slice(0,80)`));
+  const other = async (ms: number) => { const { targetId } = await br.send('Target.createTarget', { url: 'about:blank', newWindow: true, width: 400, height: 300 }); await sleep(ms); return targetId as string; };
+  const back = async (id: string) => { await br.send('Target.closeTarget', { targetId: id }); await sleep(300); await p.send('Page.bringToFront'); await sleep(600); };
+  if (part === 'start') {
+    check('starts in full control', all(start));
+  } else if (part === 'old') {
+    const ks: [string, string, number][] = [['KeyC', 'c', 67], ['ShiftLeft', 'Shift', 16], ['KeyR', 'r', 82], ['KeyG', 'g', 71], ['KeyV', 'v', 86], ['KeyQ', 'q', 81], ['Space', ' ', 32], ['Tab', 'Tab', 9], ['KeyW', 'w', 87]]; let kept = true; for (const t = Date.now(), n = { i: 0 }; kept && Date.now() - t < 40000; n.i++) { await key(...ks[n.i % ks.length]); await sleep(150); const v = await look(); kept = v.state === 'play' && v.mouse; } console.log('40 s of play with nothing interfering, mouse kept:', kept);
+    const id = await other(900); console.log('another window took focus:', JSON.stringify(await look())); await back(id); console.log('back:', JSON.stringify(await look()));
+  } else if (part === 'keys') {
+    await key('KeyW', 'w', 87, 2); await key('KeyT', 't', 84, 2); await sleep(400); check('Ctrl+W and Ctrl+T do nothing to the browser', all(await look()) && (await get('/json')).filter((t: any) => t.type === 'page').length === 1);
+  } else if (part === 'hold') {
+    check('starts in full control', all(start), start); let worst: any = null; const end = Date.now() + secs * 1000, ks: [string, string, number][] = [['KeyC', 'c', 67], ['KeyF', 'f', 70], ['KeyR', 'r', 82], ['KeyG', 'g', 71], ['KeyV', 'v', 86], ['KeyQ', 'q', 81], ['Space', ' ', 32], ['Tab', 'Tab', 9], ['KeyW', 'w', 87], ['ShiftLeft', 'Shift', 16]];
+    for (let i = 0; Date.now() < end; i++) { await key(...ks[i % ks.length]); if (i % 3 === 0) await click([300, 300]); await sleep(150); const v = await look(); if (!all(v)) { worst = v; break; } }
+    check(`held for ${secs} s with every key pressed in turn`, !worst, worst ?? await look()); check('nothing dropped, even briefly', (await ev<any[]>('log')).filter((l) => /blur|mouse false|full false/.test(l[1])).length === 0);
+  } else if (part === 'cases') {
+    check('Play fills the screen and takes mouse and keyboard', all(start), start);
+    await key('Escape', 'Escape', 27); await sleep(700); let v = await look(); check('one Escape pauses, frees the mouse and leaves full screen', v.state === 'pause' && !v.mouse && !v.full, v); check('normal pause wording', !(await ev<string>(`document.querySelector('.sheet').innerText`)).includes('took the mouse'));
+    let t = Date.now(); await click('[data-a=r]'); await until(`game.state==='play'`); await sleep(100); const took = Date.now() - t; await sleep(900); v = await look(); check('Resume restores everything', all(v), { ...v, ms: took });
+    const t0 = v.t; const id = await other(900); v = await look(); check('another window taking focus pauses at once', v.state === 'pause' && !v.mouse && v.t - t0 < 0.8, { ...v, before: t0 }); await sleep(500); check('time stands still while away', (await look()).t === v.t);
+    await back(id); check('it waits when you come back', (await look()).state === 'pause'); await click([40, 400]); await until(`game.state==='play'`); await sleep(1000); v = await look(); check('one click anywhere carries on', all(v), v);
+    for (let i = 0; i < 2; i++) { if (i) await sleep(3200); const a = await look(); await ev(`log.push([0,'taken']);document.exitPointerLock()`); await until(`log.at(-1)[1]==='mouse true'`, 2000); await sleep(200); v = await look(); check('mouse taken while the game is in front: taken back without a pause', all(v), { lostGameSeconds: +(v.t - a.t).toFixed(2) }); }
+  } else if (part === 'match') {
+    await sleep(2000); await ev(`(()=>{const w=game.world,m=w.ents[0];w.hurt(m,w.ents[1],999,false,'rifle',m.x,m.y,m.z)})()`); await sleep(150); let v = await look(); const dead = !(await ev(`game.world.ents[0].alive`)); if (dead) { check('still in control while down', all(v)); await until(`game.world.ents[0].alive`, 9000); check('and after respawning', all(await look())); } else console.log('note respawn not forced here');
+    await ev(`(()=>{const w=game.world;w.over=true})()`); await until(`game.state==='end'`); await sleep(500); v = await look(); check('match end gives the cursor back', v.state === 'end' && !v.mouse, v); await sleep(800); await click('.sheet .big'); await until(`game.state==='play'`); await sleep(1200); check('the next match is captured again', all(await look()), await look());
+    await key('Escape', 'Escape', 27); await sleep(600); await click('[data-a=s]'); await click('#o-full'); await click('[data-a=done]'); await click('[data-a=r]'); await until(`game.state==='play'`); await sleep(800); v = await look(); check('with full screen off it plays in the window', v.state === 'play' && v.mouse && !v.full, v);
+    await key('Escape', 'Escape', 27); await sleep(700); v = await look(); check('Escape pauses there too', v.state === 'pause' && !v.mouse, v); await click('[data-a=r]'); await until(`game.state==='play'`, 6000); check('and Resume works', (await look()).mouse);
+  }
+  console.log('events', JSON.stringify(await ev('log'))); br.send('Browser.close').catch(() => {}); await sleep(800);
+} catch (e) { bad++; console.log('FAIL', (e as Error).message); } finally { try { execFileSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already closed */ } await sleep(500); try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold it a moment longer */ } }
+console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);

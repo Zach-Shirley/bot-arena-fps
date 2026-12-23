@@ -36,11 +36,12 @@ export class Game {
     this.touch.onMode = () => { this.ui.touch = this.touch.on; };
     this.touch.onPause = () => this.pause(); this.hud.onPick = (i) => this.pick(`Digit${i + 1}`);
     this.touch.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.touchSens * 0.34 * (Math.PI / 180) * this.touch.drag * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * 0.8 * (s.invert ? -1 : 1)); };
-    this.ctl.onLock = (on) => { if (!on && this.state === 'play') this.pause(); };
+    this.ctl.onLock = (on) => { if (!on && this.state === 'play') void this.dropped(); };
+    addEventListener('blur', () => { if (this.state === 'play' && !this.touch.on && !this.test) void this.dropped(); });
     this.ctl.onKey = (c) => { if (c === s.keys.mute) { s.muted = !s.muted; save(s); this.volume(); this.hud.message(s.muted ? 'Sound off' : 'Sound on', '', 1); } if (this.state === 'play') { if (c === 'Escape') this.pause(); else this.pick(c); } };
     addEventListener('resize', () => { this.stage.resize(); this.still(); this.upright(); });
-    document.addEventListener('fullscreenchange', () => { if (this.touch.on && !document.fullscreenElement && this.state === 'play') this.pause(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { this.ctl.captured = false; if (this.state === 'play' && (this.touch.on || this.s.full)) this.pause(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.state === 'play') this.pause(true); this.sound.pause(true); } else { this.last = performance.now(); if (this.state !== 'pause') this.sound.pause(false); } });
     addEventListener('pointerdown', () => { this.sound.start(); this.volume(); }, { capture: true });
     // phones only allow sound once a finger is lifted
     addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') this.sound.start(); }, { capture: true });
@@ -66,19 +67,40 @@ export class Game {
   private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => (e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]))); }
 
   private async play(): Promise<void> {
-    if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); if (this.touch.on) this.fill(); else void this.ctl.lock(); try {
+    if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); const wide = this.enter(); try {
       const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
+      await wide; const ok = await this.grab(); // before the clock starts, so nobody is shot while the browser makes up its mind
       const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
       const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
       w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown, this.touch.on); if (!s.shown) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
       if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
-      if (!(await this.grab())) { this.pause(); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
+      if (!ok) { this.pause(true); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
     } finally { this.busy = false; } this.upright();
   }
   /** Phones: use the whole screen, sideways, where the browser allows it. iPhones do not. */
   private fill(): void { const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return; d.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape')).catch(() => { /* carry on in the page */ }); }
   private turned = false;
+  /** Called straight from a click, which browsers insist on. With a mouse it captures that and, unless switched off, fills the screen and takes the keyboard. */
+  private async enter(): Promise<void> {
+    if (this.touch.on) { this.fill(); return; } const d = document.documentElement; void this.ctl.lock();
+    if (!this.s.full) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); return; }
+    if (!document.fullscreenElement) { if (!d.requestFullscreen) return; try { await Promise.race([d.requestFullscreen({ navigationUI: 'hide' }), new Promise((r) => setTimeout(r, 2000))]); } catch { return; /* carry on in the page */ } }
+    await this.ctl.keys(true);
+  }
+  private leaveScreen(): void { this.ctl.release(); if (!this.touch.on && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); }
+  private lastDrop = -1e9;
+  /**
+   * Something other than Escape took the mouse. Time stops at once. If the game still has the screen and the keyboard, it takes the mouse
+   * back and carries on; otherwise the match waits for one click anywhere. Without keyboard capture Escape looks the same as this, so it always waits.
+   */
+  private async dropped(): Promise<void> {
+    const again = performance.now() - this.lastDrop < 3000, mine = this.ctl.captured; this.lastDrop = performance.now(); this.state = 'pause'; this.sound.pause(true); this.ctl.clear();
+    this.busy = true; await new Promise((r) => setTimeout(r, 80)); const here = document.hasFocus() && !document.hidden, still = mine && !!document.fullscreenElement;
+    const ok = here && still && !again && (await this.ctl.lock()); this.busy = false; if (this.state !== 'pause') return;
+    if (ok && document.hasFocus()) { this.go(); return; }
+    const lost = !here || still; if (lost) this.ctl.release(); else this.leaveScreen(); this.touch.show(false); this.ui.pause(this.world, lost);
+  }
   /** The buttons need a sideways screen, so an upright phone pauses the match. */
   private upright(): void {
     const up = this.touch.on && innerHeight > innerWidth && (this.state === 'play' || this.state === 'pause'); this.ui.turn(up); if (up) { if (this.state === 'play') { this.turned = this.world.time < this.world.startAt; this.pause(); } }
@@ -86,11 +108,13 @@ export class Game {
   }
   /** Set by the browser tests, which drive the game without a captured mouse. */
   test = false;
-  pause(): void { if (this.state !== 'play') return; this.state = 'pause'; this.ctl.release(); this.touch.show(false); this.sound.pause(true); this.ui.pause(this.world); }
+  /** `lost`: something interrupted the player, so stay in full screen and accept a click anywhere. */
+  pause(lost = false): void { if (this.state !== 'play') return; this.state = 'pause'; if (lost) this.ctl.release(); else this.leaveScreen(); this.touch.show(false); this.sound.pause(true); this.ui.pause(this.world, lost && !this.touch.on); }
   /** Browsers refuse to recapture the mouse for about a second after Esc, so keep trying before the match moves again. */
   private async grab(): Promise<boolean> { for (let i = 0; i < 6; i++) { if (this.touch.on || this.ctl.locked || this.test || (await this.ctl.lock())) return true; await new Promise((r) => setTimeout(r, 350)); } return false; }
-  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; if (this.touch.on) this.fill(); const ok = await this.grab(); this.busy = false; if (!ok) { this.ui.message('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue', () => void this.resume()); return; } this.ui.hideAll(); this.state = 'play'; this.touch.show(this.touch.on); this.upright(); this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
-  private async toMenu(): Promise<void> { this.ctl.release(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; await this.attract(); }
+  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; await this.enter(); const ok = await this.grab(); this.busy = false; if (!ok) { this.ui.message('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue', () => void this.resume()); return; } this.go(); }
+  private go(): void { this.ui.hideAll(); this.state = 'play'; this.touch.show(this.touch.on); this.upright(); this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
+  private async toMenu(): Promise<void> { this.leaveScreen(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; await this.attract(); }
   private pick(c: string): void { const e = this.world.ents[this.me], n = /^Digit([1-6])$/.exec(c); if (n && !e.alive) { e.nextPrimary = PRIMARIES[Number(n[1]) - 1]; this.s.weapon = e.nextPrimary; save(this.s); } }
 
   private drive(e: Ent): void {

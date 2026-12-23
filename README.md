@@ -44,12 +44,14 @@ Everything is in [`src/sim/bot`](src/sim/bot). The simulation has no graphics in
 | Move | W A S D |
 | Look, shoot, aim | Mouse, left button, right button |
 | Jump | Space |
-| Crouch, or slide while running | C or Left Shift |
+| Crouch, or slide while running | C or F |
 | Reload, grenade, knife | R, G, V |
 | Swap weapon | Q, wheel, 1, 2 |
 | Scoreboard, mute, pause | Tab, M, Esc |
 
 Every key except pause can be changed in Settings.
+
+**Full screen.** With a mouse, Play and Resume fill the screen and capture the mouse. Esc pauses and gives both back. In Chrome and Edge the game also takes the keyboard while it is full screen, so browser shortcuts such as Ctrl+W can't fire mid-match; Alt+Tab and the Windows key still work. If something else takes the mouse, time stops at once: the game takes it back if it can, and otherwise waits for a click anywhere. Settings can turn full screen off. A web page can't stop every shortcut that Windows or another program has claimed.
 
 **On a phone**, hold it sideways. The left thumb moves, wherever it lands; pushing all the way forward runs. The right thumb looks, and can keep looking while it holds a button. Fire, Aim, Jump, Crouch, Reload, Grenade, Knife and Swap are round the right thumb, Pause and Scores at the top left. Aim and Crouch stay on until tapped again. Turning the phone upright pauses the match. Settings has look sensitivity and a gentle aim assist, on by default for touch only: looking slows near an enemy in plain view and the view leans slightly toward it while a thumb is down. It never works through walls and never runs with a mouse. Phones start on lighter graphics.
 
