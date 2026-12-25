@@ -1,7 +1,7 @@
 /** Frame rate during a real match with a bot at the controls. Usage: fps.ts [url] [map] [quality] */
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const [url = 'http://localhost:5187/', map = 'steelworks', quality = 'high'] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, quality, mode: 'tdm', level: 4, muted: true });
 await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 }); await p.evaluate(() => { (window as any).game.test = true; }); await p.click('.big'); await p.waitForFunction(() => (window as any).game.state === 'play');
 console.log(map, quality, await p.evaluate(async () => { const g = (window as any).game, w = g.world; w.brains[0] = new w.brains[1].constructor(4, 5); g.auto = true; const t: number[] = [], js: number[] = [], tick = g.tick.bind(g); let last = 0; g.tick = (d: number) => { const n = performance.now(); if (last) t.push(n - last); last = n; tick(d); js.push(performance.now() - n); }; await new Promise((r) => setTimeout(r, 12000)); const s = t.slice(40).sort((a, c) => a - c), q = (a: number[], f: number) => +a[Math.floor(a.length * f)].toFixed(1); js.sort((a, c) => a - c); return { fps: Math.round(1000 * s.length / s.reduce((a, c) => a + c, 0)), median: q(s, 0.5), p95: q(s, 0.95), p99: q(s, 0.99), workMedian: q(js, 0.5), workP99: q(js, 0.99), scale: g.stage.auto.toFixed(2) }; })); await b.close();

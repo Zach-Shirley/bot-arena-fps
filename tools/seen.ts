@@ -3,9 +3,9 @@
  * Difference is CIE76 in Lab: under about 10 is hard to notice at a glance. Also checks that a robot behind cover draws nothing.
  * Usage: seen.ts [url] [map] [strengths]
  */
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const [url = 'http://localhost:5187/', map = 'steelworks', ks = '0,1'] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 try {
   const p = await b.newPage({ viewport: { width: 1600, height: 900 } }); await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, quality: 'medium', muted: true });
   await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 });

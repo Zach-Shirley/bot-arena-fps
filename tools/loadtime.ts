@@ -1,6 +1,6 @@
 /** How long the first load takes and what it spends time on. */
-import { chromium } from 'playwright-core';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+import { launch } from './launch.ts';
+const b = await launch();
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const c = await p.context().newCDPSession(p);
 await p.addInitScript((m) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify({ map: m, muted: true })), process.argv[2] ?? 'steelworks');
 await c.send('Profiler.enable'); await c.send('Profiler.start'); const t = Date.now();

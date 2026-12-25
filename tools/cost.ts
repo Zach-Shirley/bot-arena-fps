@@ -1,7 +1,7 @@
 /** Splits a medium-quality frame into geometry, pixels and passes. Rounds are interleaved so other load on the PC hits every case alike. Usage: cost.ts [url] [map] [rounds] */
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const [url = 'http://localhost:5187/', map = 'steelworks', rounds = '8'] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 try {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }); await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, quality: 'medium', muted: true });
   await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 });

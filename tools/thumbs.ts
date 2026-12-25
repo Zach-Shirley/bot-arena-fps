@@ -1,9 +1,9 @@
 /** Takes the menu pictures and the README picture from the running game. Usage: thumbs.ts [url] */
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const url = process.argv[2] ?? 'http://localhost:5187/';
 const views: Record<string, number[]> = { steelworks: [5.6, 1.8, 9.6, 0.86, 0.1, 68], oldtown: [12.6, 5.4, 7.5, 1.0, -0.08, 66], dyeyard: [-7, 1.7, 9, -0.75, 0.06, 74] };
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 await Promise.all(Object.entries(views).map(async ([map, v]) => {
   const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); await p.addInitScript((m) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify({ map: m, muted: true, quality: 'high' })), map);
   await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 });

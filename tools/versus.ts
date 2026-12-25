@@ -1,7 +1,8 @@
 /** Compares two builds on this PC's graphics chip, taking turns so other load hits both alike. Usage: versus.ts <old url> <new url> [quality] [maps] [rounds] */
-import { chromium, type Page } from 'playwright-core';
+import type { Page } from 'playwright-core';
+import { launch } from './launch.ts';
 const [a, z, quality = 'medium', maps = 'steelworks,oldtown,dyeyard', rounds = '14'] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 const V: Record<string, number[][]> = { steelworks: [[-15, 1.65, 3.5, -1.35], [6, 1.65, 9.5, 0.9]], oldtown: [[9, 1.65, 7, 0.75], [-14, 1.65, -19, -1.5]], dyeyard: [[-7, 1.65, 9, -0.75], [14, 1.65, 13.2, 1.2]] };
 try {
   for (const map of maps.split(',')) {

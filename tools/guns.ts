@@ -1,7 +1,7 @@
 /** Contact sheet of every weapon held, aimed, fired and reloaded. Usage: guns.ts [map] */
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const map = process.argv[2] ?? 'oldtown', url = 'http://localhost:5186/';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 try {
   const p = await b.newPage({ viewport: { width: 960, height: 540 } }); p.on('pageerror', (e) => console.log('PAGE', e.message));
   await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, mode: 'practice', weapon: 'rifle', muted: true, quality: 'high', level: 1 });

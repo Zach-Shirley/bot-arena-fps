@@ -1,9 +1,9 @@
 /** Drives the real game in a muted browser and saves pictures. Usage: shot.ts <url> <out dir> <script.json|name> */
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const [url = 'http://localhost:5186/', out = 'shots', map = 'steelworks', what = 'menu,view'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 try {
   const p = await b.newPage({ viewport: { width: 1600, height: 900 } }); const errs: string[] = [];
   p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text().slice(0, 400)); }); p.on('pageerror', (e) => errs.push('PAGE ' + e.message + (e.stack ?? '').slice(0, 300)));

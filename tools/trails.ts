@@ -1,7 +1,7 @@
 /** How much of the screen bullet trails cover, frame by frame, at a fixed frame rate. Turns while firing, then stands beside an enemy's line of fire. Usage: trails.ts [url] [name] */
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const url = process.argv[2] ?? 'http://127.0.0.1:5190/', name = process.argv[3] ?? 'now';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 for (const [size, w, h] of [['desktop', 1280, 720], ['phone', 844, 390]] as const) for (const map of ['steelworks', 'oldtown', 'dyeyard']) {
   const phone = size === 'phone', c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 3 : 1 }), p = await c.newPage(); p.on('pageerror', (e) => console.log('ERROR', e.message));
   await p.addInitScript((m) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify({ muted: true, map: m, mode: 'duel', level: 1, shown: true, damage: false })), map);

@@ -1,9 +1,9 @@
 /** Plays the real game in a muted browser with a bot at the controls and saves first-person pictures. Usage: play.ts <map> <mode> <weapon> [seconds] [url] */
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const [map = 'steelworks', mode = 'ffa', weapon = 'rifle', secs = '14', url = 'http://localhost:5186/'] = process.argv.slice(2);
 mkdirSync('shots', { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 try {
   const p = await b.newPage({ viewport: { width: 1600, height: 900 } }), errs: string[] = []; p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => errs.push('PAGE ' + e.message + (e.stack ?? '').slice(0, 400)));
   await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, mode, weapon, muted: true, quality: process.env.Q ?? 'high', level: 3 });

@@ -1,8 +1,8 @@
 /** Plays with real, simultaneous touch events on an emulated sideways phone. An emulation, not a phone. Usage: touch.ts [url] [width] [height] */
-import { chromium } from 'playwright-core';
+import { launch } from './launch.ts';
 const url = process.argv[2] ?? 'http://localhost:5190/', W = Number(process.argv[3] ?? 844), H = Number(process.argv[4] ?? 390); let bad = 0;
 const check = (n: string, ok: boolean, d: unknown = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}${d !== '' ? '  ' + JSON.stringify(d) : ''}`); };
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await launch();
 const c = await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 }), p = await c.newPage(), errs: string[] = [];
 p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
 await p.addInitScript(() => { if (!localStorage.getItem('bot-arena-fps:settings')) localStorage.setItem('bot-arena-fps:settings', JSON.stringify({ muted: true, level: 1 })); });
