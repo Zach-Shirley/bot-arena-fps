@@ -69,13 +69,13 @@ export class Game {
   private async play(): Promise<void> {
     if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); const wide = this.enter(); try {
       const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
-      await wide; const ok = await this.grab(); // before the clock starts, so nobody is shot while the browser makes up its mind
+      await wide; this.refused = 0; const ok = await this.grab(); // before the clock starts, so nobody is shot while the browser makes up its mind
       const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
       const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
       w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown, this.touch.on); if (!s.shown) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
       if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
-      if (!ok) { this.pause(true); this.ui.message('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start', () => void this.resume()); }
+      if (!ok) { this.pause(true); this.noMouse('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start'); }
     } finally { this.busy = false; } this.upright();
   }
   /** Phones: use the whole screen, sideways, where the browser allows it. iPhones do not. */
@@ -111,10 +111,13 @@ export class Game {
   /** `lost`: something interrupted the player, so stay in full screen and accept a click anywhere. */
   pause(lost = false): void { if (this.state !== 'play') return; this.state = 'pause'; if (lost) this.ctl.release(); else this.leaveScreen(); this.touch.show(false); this.sound.pause(true); this.ui.pause(this.world, lost && !this.touch.on); }
   /** Browsers refuse to recapture the mouse for about a second after Esc, so keep trying before the match moves again. */
-  private async grab(): Promise<boolean> { for (let i = 0; i < 6; i++) { if (this.touch.on || this.ctl.locked || this.test || (await this.ctl.lock())) return true; await new Promise((r) => setTimeout(r, 350)); } return false; }
-  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; await this.enter(); const ok = await this.grab(); this.busy = false; if (!ok) { this.ui.message('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue', () => void this.resume()); return; } this.go(); }
+  private async grab(): Promise<boolean> { for (let i = 0; i < 6 && this.state !== 'load'; i++) { if (this.touch.on || this.ctl.locked || this.test || (await this.ctl.lock())) return true; await new Promise((r) => setTimeout(r, 350)); } return false; }
+  private async resume(): Promise<void> { if (this.busy) return; this.busy = true; await this.enter(); const ok = await this.grab(); this.busy = false; if (this.state !== 'pause') { this.leaveScreen(); return; } if (!ok) { this.noMouse('Click to continue', 'The browser did not hand over the mouse yet.', 'Continue'); return; } this.refused = 0; this.go(); }
+  private refused = 0;
+  /** The browser would not give the game the mouse. From the second time in a row, say what to try. */
+  private noMouse(title: string, text: string, button: string): void { this.ui.message(title, ++this.refused < 2 ? text : `The browser still won't give the game the mouse. Click inside the page, then press ${button}. If that doesn't help, close any other app that may be holding the mouse, or leave the match and try again.`, button, () => void this.resume(), true); }
   private go(): void { this.ui.hideAll(); this.state = 'play'; this.touch.show(this.touch.on); this.upright(); this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
-  private async toMenu(): Promise<void> { this.leaveScreen(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; await this.attract(); }
+  private async toMenu(): Promise<void> { if (this.state === 'load') return; this.leaveScreen(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; while (this.busy) await new Promise((r) => setTimeout(r, 50)); /* a try for the mouse may still be running */ await this.attract(); }
   private pick(c: string): void { const e = this.world.ents[this.me], n = /^Digit([1-6])$/.exec(c); if (n && !e.alive) { e.nextPrimary = PRIMARIES[Number(n[1]) - 1]; this.s.weapon = e.nextPrimary; save(this.s); } }
 
   private drive(e: Ent): void {

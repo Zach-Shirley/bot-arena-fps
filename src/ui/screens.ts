@@ -65,5 +65,6 @@ export class Screens {
     // a jump or shot at the final moment must not press a button
     (document.activeElement as HTMLElement | null)?.blur(); const p = this.sheet.querySelector<HTMLElement>('.acts')!; p.style.pointerEvents = 'none'; p.style.opacity = '.55'; setTimeout(() => { if (!p.isConnected) return; p.style.pointerEvents = p.style.opacity = ''; p.querySelector<HTMLElement>('.big')!.focus({ preventScroll: true }); }, 700);
   }
-  message(title: string, text: string, button: string, fn: () => void): void { this.open(`<h2 class="t">${title}</h2><p class="lead">${text}</p><div class="acts"><button class="big">${button}</button></div>`, fn); }
+  /** `leave` adds a way back to the menu. */
+  message(title: string, text: string, button: string, fn: () => void, leave = false): void { this.open(`<h2 class="t">${title}</h2><p class="lead">${text}</p><div class="acts"><button class="big">${button}</button>${leave ? '<button class="sub" data-a="q">Leave match</button>' : ''}</div>`, (b) => (b.dataset.a === 'q' ? this.onQuit() : fn())); }
 }
