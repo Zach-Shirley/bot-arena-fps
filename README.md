@@ -15,6 +15,7 @@ Browser shooters are quick to get into, but once you are good at them most lobbi
 ## What is in it
 
 - **Five bot levels**, plus "Match me", which shifts after every kill so the fight stays close.
+- **A one-minute warm-up** on the first visit: walk, shoot, aim, reload and slide, one at a time, against robots that never shoot. Then an easy first match. It can be skipped, and it stays in the menu under Practice.
 - **Four modes**: free-for-all, team deathmatch, king of the hill and duels. There are also moving targets to practise on.
 - **Three detailed maps**: Steelworks, a compact foundry that is the same from both sides; Old Town, a hill town at sunset with a gallery over its square; and Dye Yard, a small open-air dye works at midday, where two workshops face each other across the vats. Two plain test maps are included as well.
 - **Six main weapons**: assault rifle, SMG, shotgun, burst rifle, sniper rifle and grenade launcher. Everyone also carries a pistol, a knife and two grenades.

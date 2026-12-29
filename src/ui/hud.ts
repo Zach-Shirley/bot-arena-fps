@@ -4,6 +4,7 @@ import type { Ent } from '../sim/player.ts';
 import { PRIMARIES, WEAPONS } from '../sim/weapons.ts';
 import { ZONE_TIME, type Ev, type World } from '../sim/world.ts';
 import type { Settings } from '../settings.ts';
+import { STEPS, type Warmup } from '../warmup.ts';
 
 const el = (c: string, p?: HTMLElement, html = '', tag = 'div') => { const e = document.createElement(tag); if (c) e.className = c; if (html) e.innerHTML = html; p?.append(e); return e; };
 const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
@@ -19,17 +20,29 @@ export class Hud {
     const bl = el('bl', r); this.hp = el('hp', bl); this.hpn = document.createTextNode('100'); this.hp.append(this.hpn); this.shn = el('', this.hp, '', 'small'); this.hpb = el('', el('bar', bl), '', 'i'); this.shb = el('', el('bar sh', bl), '', 'i');
     const br = el('br', r); this.wn = el('wn', br); this.ammo = el('ammo', br); this.an = document.createTextNode(''); this.ammo.append(this.an); this.am = el('', this.ammo, '', 'small'); const n = el('nades', br); this.nadeKey = el('', n, '', 'b'); this.nades = [el('', n, '', 'i'), el('', n, '', 'i')];
     const t = el('top', r); this.top = [el('us', t), el('clock', t), el('them', t)]; this.feed = el('feed', r); this.say = el('say', r); this.zone = el('zone hide', r); this.radar = el('radar', r, '', 'canvas') as HTMLCanvasElement; this.radar.width = this.radar.height = 356; this.rc = this.radar.getContext('2d')!; this.fps = el('fps', r);
-    this.tips = el('tips hide', r);
+    this.tips = el('tips hide', r); this.task = el('task hide', r);
     this.dead = el('dead hide', r); this.deadH = el('', this.dead, '', 'h3'); this.deadP = el('', this.dead, '', 'p'); const pk = el('pick', this.dead); this.picks = PRIMARIES.map((p, i) => el('', pk, `<b>${i + 1}</b>${WEAPONS[p].name}`, 'span')); this.picks.forEach((p, i) => p.addEventListener('pointerdown', () => this.onPick(i))); this.count = el('count hide', r); this.board = el('board hide', r);
   }
   reset(): void { this.feed.replaceChildren(); this.dirs.replaceChildren(); this.hurts = []; this.nums.replaceChildren(); this.pool = []; this.sayT = 0; this.fired.clear(); this.pulse = 0; this.hitT = 0; }
   onPick: (i: number) => void = () => {};
+  private task: HTMLElement; private taskNow = '';
+  /** The warm-up's current step, as a picture of the control and a few words. */
+  teach(t: Warmup | null, k: Record<string, string>, name: (c: string) => string, touch: boolean): void {
+    show(this.task, !!t && !t.done); this.root.classList.toggle('warm', !!t); const id = t && !t.done && !t.ticked ? t.step.id : ''; if (!t || t.done) { this.taskNow = ''; return; }
+    const now = [t.at, t.ticked, t.step.id === 'move' ? 0 : t.got, t.turn, touch].join(); if (now === this.taskNow) return; this.taskNow = now;
+    const key = (...c: string[]) => c.map((x) => `<b>${esc(name(k[x]))}</b>`).join(''), mouse = (left: boolean) => `<svg viewBox="0 0 30 42" aria-hidden="true"><rect x="2" y="2" width="26" height="38" rx="13" class="body"/><path class="lit" d="${left ? 'M14 3.2V18H3.2V14A11 11 0 0 1 14 3.2Z' : 'M16 3.2V18H26.8V14A11 11 0 0 0 16 3.2Z'}"/></svg>`, f = (s: string) => `<b>${s}</b>`;
+    const say: Record<string, [string, string]> = touch ? { move: [f('Left thumb'), 'Slide it to walk'], shoot: [f('Right thumb') + f('Fire'), 'Look at a robot and fire'], aim: [f('Aim') + f('Fire'), 'Aim first, then destroy one'], reload: [f('Reload'), 'Fill the gun up'], slide: [f('Left thumb') + f('Crouch'), 'Push all the way forward, then tap Crouch to slide'] }
+      : { move: [key('forward', 'left', 'back', 'right'), 'Walk about'], shoot: [mouse(true), 'Look with the mouse, shoot with the left button'], aim: [mouse(false), 'Hold the right button to aim, then destroy one'], reload: [key('reload'), 'Reload'], slide: [key('forward') + key('slide'), 'Run forward and slide'] };
+    const [icon, text] = say[t.step.id], n = t.step.id === 'shoot' ? `<em>${Math.min(t.got, t.step.need)} of ${t.step.need}</em>` : '';
+    this.task.className = `task${t.ticked ? ' ok' : ''}`; this.task.innerHTML = `<div class="keys">${icon}</div><p>${t.ticked ? 'Good' : t.turn < 0 ? '&#9664; Robot on your left' : t.turn > 0 ? 'Robot on your right &#9654;' : text}${n}</p><div class="pips">${STEPS.map((_, i) => `<i class="${i < t.at || (i === t.at && t.ticked) ? 'on' : i === t.at ? 'now' : ''}"></i>`).join('')}</div>`;
+    const lit: Record<string, string[]> = { shoot: ['fire'], aim: ['aim', 'fire'], reload: ['reload'], slide: ['crouch'] }; this.root.parentElement!.querySelectorAll<HTMLElement>('.tb').forEach((b) => b.classList.toggle('teach', !!lit[id]?.includes(b.dataset.b!)));
+  }
   private tipsOn = false;
   /** Key names for the screen. The full list is shown only at the start of a first match. */
   keys(k: Record<string, string>, name: (c: string) => string, first: boolean, touch: boolean): void {
     this.root.parentElement!.classList.toggle('thumbs', touch);
     this.nadeKey.textContent = name(k.frag); this.tipsOn = first; const t = (c: string, l: string) => `<span><b>${esc(c)}</b>${l}</span>`;
-    this.tips.innerHTML = t([k.forward, k.left, k.back, k.right].map(name).join(''), 'move') + t(name(k.slide), 'slide') + t(name(k.reload), 'reload') + t(name(k.frag), 'grenade') + t(name(k.melee), 'knife') + t(name(k.scores), 'scores') + t('Esc', 'pause');
+    this.tips.innerHTML = t([k.forward, k.left, k.back, k.right].map(name).join(''), 'move') + t(name(k.jump), 'jump') + t(name(k.slide), 'slide') + t(name(k.reload), 'reload') + t(name(k.frag), 'grenade') + t(name(k.melee), 'knife') + t(name(k.scores), 'scores') + t('Esc', 'pause');
     if (touch) this.tips.innerHTML = t('Left thumb', 'moves') + t('Right thumb', 'looks') + t('Crouch', 'slides while running');
   }
   message(a: string, b = '', time = 1.6): void { this.say.replaceChildren(a); if (b) el('', this.say, '', 'small').textContent = b; this.sayT = time; }

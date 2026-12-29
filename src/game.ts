@@ -10,8 +10,9 @@ import { loadMap } from './sim/maps/index.ts';
 import { EYE_DROP, type Ent } from './sim/player.ts';
 import { Rng, clamp, wrap } from './sim/rng.ts';
 import { PRIMARIES, WEAPONS, type WeaponId } from './sim/weapons.ts';
-import { DT, MODES, World, type Ev, type ModeId } from './sim/world.ts';
+import { DT, MODES, World, type Ev, type Mode, type ModeId } from './sim/world.ts';
 import { Touch } from './touch.ts';
+import { Warmup } from './warmup.ts';
 import { Hud } from './ui/hud.ts';
 import { keyLabel, Screens } from './ui/screens.ts';
 
@@ -31,7 +32,7 @@ export class Game {
     this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.touch = new Touch(root); this.hud = new Hud(root); this.ui = new Screens(root, s); this.ui.touch = this.touch.on;
     this.stage.setQuality(s.quality); this.ui.gpu = this.stage.gpu(); this.stage.vm.bobScale = s.bob; let q = s.quality; let look = s.enemy;
     this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; this.still(); if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy) void this.attract(); };
-    this.ui.onPlay = () => void this.play(); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
+    this.ui.onPlay = () => void this.play(); this.ui.onWarm = () => void this.play(true); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
     this.ctl.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.sens * 0.022 * (Math.PI / 180) * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * (s.invert ? -1 : 1)); };
     this.touch.onMode = () => { this.ui.touch = this.touch.on; };
     this.touch.onPause = () => this.pause(); this.hud.onPick = (i) => this.pick(`Digit${i + 1}`);
@@ -66,14 +67,17 @@ export class Game {
   private names(n: number): string[] { const a = [...NAMES], o: string[] = []; while (o.length < n) o.push(a.splice(this.rng.int(a.length), 1)[0]); return o; }
   private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => (e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]))); }
 
-  private async play(): Promise<void> {
+  /** The warm-up in progress, if this is one. */
+  warm: Warmup | null = null;
+  private endWarm(): void { this.state = 'end'; this.warm = null; this.ui.onSkip = null; this.hud.teach(null, this.s.keys, keyLabel, false); this.leaveScreen(); this.touch.show(false); this.hud.root.classList.add('hide'); this.ui.ready(); }
+  private async play(warm = false): Promise<void> {
     if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); const wide = this.enter(); try {
       const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
       await wide; this.refused = 0; const ok = await this.grab(); // before the clock starts, so nobody is shot while the browser makes up its mind
-      const mode = MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
-      const me = w.add('You', mode.teams ? 0 : 10, null, 0, s.weapon as WeaponId); me.isBot = false;
+      const mode: Mode = warm ? { ...MODES.practice, name: 'Warm-up', blurb: 'These robots never shoot. No clock.', size: 4 } : MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
+      const me = w.add('You', mode.teams ? 0 : 10, null, 0, warm ? 'rifle' : (s.weapon as WeaponId)); me.isBot = false;
       for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
-      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown, this.touch.on); if (!s.shown) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
+      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown && !warm, this.touch.on); this.warm = warm ? new Warmup(w, me) : null; if (this.warm) this.warm.onTick = () => this.sound.play('pickup', 0.4); this.ui.onSkip = warm ? () => this.endWarm() : null; this.hud.teach(this.warm, s.keys, keyLabel, this.touch.on); if (!s.shown && !warm) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
       if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
       if (!ok) { this.pause(true); this.noMouse('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start'); }
     } finally { this.busy = false; } this.upright();
@@ -117,7 +121,7 @@ export class Game {
   /** The browser would not give the game the mouse. From the second time in a row, say what to try. */
   private noMouse(title: string, text: string, button: string): void { this.ui.message(title, ++this.refused < 2 ? text : `The browser still won't give the game the mouse. Click inside the page, then press ${button}. If that doesn't help, close any other app that may be holding the mouse, or leave the match and try again.`, button, () => void this.resume(), true); }
   private go(): void { this.ui.hideAll(); this.state = 'play'; this.touch.show(this.touch.on); this.upright(); this.last = performance.now(); this.acc = 0; this.holdFire = true; this.sound.pause(false); }
-  private async toMenu(): Promise<void> { if (this.state === 'load') return; this.leaveScreen(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; while (this.busy) await new Promise((r) => setTimeout(r, 50)); /* a try for the mouse may still be running */ await this.attract(); }
+  private async toMenu(): Promise<void> { if (this.state === 'load') return; this.leaveScreen(); this.touch.show(false); this.turned = false; this.ui.turn(false); this.sound.pause(false); this.state = 'load'; this.warm = null; this.ui.onSkip = null; this.hud.teach(null, this.s.keys, keyLabel, false); while (this.busy) await new Promise((r) => setTimeout(r, 50)); /* a try for the mouse may still be running */ await this.attract(); }
   private pick(c: string): void { const e = this.world.ents[this.me], n = /^Digit([1-6])$/.exec(c); if (n && !e.alive) { e.nextPrimary = PRIMARIES[Number(n[1]) - 1]; this.s.weapon = e.nextPrimary; save(this.s); } }
 
   private drive(e: Ent): void {
@@ -150,7 +154,7 @@ export class Game {
   /** Advance by dt seconds and draw. Tests pass show = false to update everything without drawing. */
   tick(dt: number, show = true): void {
     const w = this.world, me = this.me >= 0 ? w.ents[this.me] : null; if (this.state === 'play' || this.state === 'menu') {
-      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); for (const e of w.events) this.event(e, me); this.reloadSounds(w, me); if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
+      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); this.warm?.update(DT); for (const e of w.events) this.event(e, me); this.reloadSounds(w, me); if (this.warm?.done) { this.endWarm(); return; } if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
     }
     const a = this.state === 'end' ? 1 : clamp(this.acc / DT, 0, 1), cam = this.stage.camera; let gun = false, W = this.stage.w, H = this.stage.h;
     if (me) gun = this.playerCam(me, a, dt, w); else this.showCam(w, dt);
@@ -158,6 +162,7 @@ export class Game {
     this.stage.draw(w, a, dt, this.me, !!me && me.alive, w.zoneContestedNow ? 0xffb040 : w.zoneOwner < 0 ? 0xffffff : w.zoneOwner === (me?.team ?? 0) ? 0x40c0e0 : 0xf04030);
     if (me && gun) gun = this.stage.vm.update(me, cam.position, cam.quaternion, dt, w.time, this.stage.probes, W / H);
     if (me && this.state !== 'end') this.hud.update(w, me, cam, this.s, dt, { spread: w.spread(me), scoped: me.alive && me.weapon.scope && me.ads > 0.82, board: this.ctl.held('scores') || this.touch.board, W, H, pos: cam.position, yaw: this.camAt.yaw });
+    if (this.warm) this.hud.teach(this.warm, this.s.keys, keyLabel, this.touch.on);
     if (show) this.stage.render(gun);
   }
   private playerCam(e: Ent, a: number, dt: number, w: World): boolean {

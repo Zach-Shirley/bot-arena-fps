@@ -86,3 +86,17 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{f
 .menu .go{grid-column:1/-1;margin:0 -18px;padding:8px 18px 10px;background:#1a0a09}.menu .big{padding:8px 20px;font-size:24px}.legal{position:static;grid-column:1/-1;margin:0 0 8px}.panel{padding:14px 20px}.panel h2.t{font-size:30px;margin-bottom:8px}.panel .acts{margin:12px -20px 0!important;padding:8px 20px 10px}.panel .acts .sub,.panel .acts .big{min-height:46px;padding-top:6px;padding-bottom:6px}.panel .big{font-size:22px}.stats{margin:8px 0 2px;grid-template-columns:repeat(5,1fr)}.stats div{padding:6px 10px}.stats b{font-size:22px}.panel td{padding:5px 8px}}
 .touch.out~.hud .bl,.touch.out~.hud .br{visibility:hidden}
 @media(pointer:coarse) and (max-width:760px){.thumbs .tips span:nth-child(3){display:none}.menu .mapc b{font-size:17px}.menu .tests{gap:2px 8px;font-size:14px}}
+/* the first visit and the warm-up */
+.menu .first{justify-content:center;gap:clamp(12px,2.4vh,22px)}.menu .first .lead{display:block;white-space:normal;max-width:34ch;font-size:19px}
+.menu .big.start{flex:none;width:min(420px,100%);padding:20px 26px;font-size:40px;text-align:left}.start small{display:block;margin-top:7px;font:500 17px/1.3 Barlow,sans-serif}
+.first .acts{display:flex;flex-wrap:wrap;gap:10px;width:min(520px,100%)}
+.task{position:absolute;left:50%;top:26px;transform:translateX(-50%);display:grid;justify-items:center;gap:10px;padding:14px 26px 12px;border-radius:18px;background:rgba(22,8,7,.82);text-align:center;white-space:nowrap}
+.task .keys{display:flex;gap:6px;align-items:center;min-height:42px}.task b{display:grid;place-items:center;min-width:42px;height:42px;padding:0 12px;border-radius:10px;background:var(--ink);color:var(--deep);font:700 23px/1 var(--cond);text-shadow:none}
+.task svg{height:46px}.task .body{fill:none;stroke:var(--ink);stroke-width:2.6}.task .lit{fill:var(--hot)}
+.task p{font:600 24px/1.15 var(--cond)}.task em{font-style:normal;color:var(--soft);margin-left:12px}
+.pips{display:flex;gap:6px}.pips i{width:26px;height:5px;border-radius:3px;background:rgba(255,226,214,.22)}.pips .now{background:var(--ink)}.pips .on{background:#7fce7a}
+.task.ok p{color:#a5e49f}.task.ok .keys{opacity:.45}
+.warm .top,.warm .feed{display:none}
+.tb.teach{box-shadow:inset 0 0 0 3px #fff,0 0 0 5px rgba(255,255,255,.28)}
+.thumbs .task{top:8px;gap:5px;padding:8px 16px;border-radius:14px}.thumbs .task .keys{min-height:28px}.thumbs .task b{height:28px;min-width:0;font-size:16px;border-radius:8px}.thumbs .task p{font-size:18px}.thumbs .task em{margin-left:8px}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:500px){.menu .first{display:flex;padding-bottom:12px}.menu .first .lead{font-size:16px;max-width:none}.menu .big.start{padding:13px 20px;font-size:30px}.start small{margin-top:3px;font-size:15px}}

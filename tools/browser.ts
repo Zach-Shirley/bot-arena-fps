@@ -50,7 +50,7 @@ if (part === 'all' || part === 'faults') {
   await p.evaluate(() => (window as any).game.ext.restoreContext()); await p.waitForTimeout(1500); check('restored graphics offers to resume', await p.isVisible('text=Graphics are back')); await p.click('.sheet .big'); check('play continues after recovery', await state(p, 'play')); await p.waitForTimeout(1500); await p.screenshot({ path: 'shots/restored.png' }); check('no page errors', errs.filter((e) => !/context/i.test(e)).length === 0, errs.slice(0, 4));
 }
 if (part === 'all' || part === 'phone') {
-  const { p, errs } = await open(undefined, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); check('upright phone is asked to turn', await p.isVisible('text=Turn your phone sideways to play')); check('phone can play', await p.isVisible('[data-a=play]'));
+  const { p, errs } = await open(undefined, { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); check('upright phone is asked to turn', await p.isVisible('text=Turn your phone sideways to play')); check('phone can play', await p.isVisible('.menu .big'));
   check('nothing runs off the side', await p.evaluate(() => [...document.querySelectorAll('.menu *')].every((e) => e.getBoundingClientRect().right <= innerWidth + 1))); await p.screenshot({ path: 'shots/phone.png' }); check('no errors on phone', errs.length === 0, errs.slice(0, 3));
 }
 await b.close(); console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);

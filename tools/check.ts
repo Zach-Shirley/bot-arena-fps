@@ -10,6 +10,7 @@ const run = (name: string, args: string[]) => new Promise<boolean>((done) => {
 const maps = ['steelworks', 'oldtown', 'dyeyard', 'yard', 'range'];
 const jobs: [string, string[]][] = [
   ['ladder: each level beats the one below', ['tools/ladder.ts', '8', 'steelworks,oldtown,dyeyard', String(1000 + Math.floor(Math.random() * 1e6))]],
+  ['the warm-up can be finished on every map', ['tools/warmup.ts']],
   ...maps.map((m): [string, string[]] => [`navigation on ${m}`, ['tools/nav-check.ts', m]]),
   ...maps.map((m): [string, string[]] => [`walking all of ${m}`, ['tools/walk.ts', m, String(1 + Math.floor(Math.random() * 1e6))]]),
 ];
