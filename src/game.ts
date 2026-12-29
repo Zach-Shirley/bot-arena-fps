@@ -107,7 +107,7 @@ export class Game {
   }
   /** The buttons need a sideways screen, so an upright phone pauses the match. */
   private upright(): void {
-    const up = this.touch.on && innerHeight > innerWidth && (this.state === 'play' || this.state === 'pause'); this.ui.turn(up); if (up) { if (this.state === 'play') { this.turned = this.world.time < this.world.startAt; this.pause(); } }
+    const up = this.touch.on && innerHeight > innerWidth && (this.state === 'play' || this.state === 'pause'); this.ui.turn(up); if (up) { if (this.state === 'play') { this.turned = !!this.warm || this.world.time < this.world.startAt; this.pause(); } }
     else if (this.turned) { this.turned = false; if (this.state === 'pause') void this.resume(); }
   }
   /** Set by the browser tests, which drive the game without a captured mouse. */
