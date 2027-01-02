@@ -36,7 +36,7 @@ export class Hud {
   /** A rival's name over its head, only while it is in plain view. */
   private names(w: World, me: Ent, cam: THREE.PerspectiveCamera, W: number, H: number): void {
     for (const e of w.ents) {
-      const b = w.brains[e.id]; if (!(b instanceof Brain) || !b.rival) continue; let t = this.tagOf.get(e.id); if (!t) { t = { e: el('', this.tags, '', 'b'), seen: 0, at: -1 }; this.tagOf.set(e.id, t); }
+      const b = w.brains[e.id]; if (!(b instanceof Brain) || !b.rival) continue; let t = this.tagOf.get(e.id); if (!t) { t = { e: el('', this.tags, '', 'b'), seen: -9, at: -1 }; this.tagOf.set(e.id, t); }
       if (w.time - t.at > 0.12) { t.at = w.time; if (me.alive && e.alive && w.geom.clear(me.x, me.eyeY, me.z, e.x, e.y + e.height - 0.15, e.z) && (!w.map.dark || Math.hypot(e.x - me.x, e.z - me.z) < 7 + 30 * w.lit(e))) t.seen = w.time; }
       const v = this.v.set(e.x, e.y + e.height + 0.34, e.z).project(cam), on = e.alive && w.time - t.seen < 0.25 && v.z < 1 && Math.abs(v.x) < 1 && me.ads < 0.7; t.e.style.opacity = on ? '1' : '0'; if (!on) continue; const r = RIVALS[b.rival], n = b.rival === 'foreman' && b.habit !== 'foreman' && b.habit ? `${r.name}, as ${RIVALS[b.habit].name}` : r.name; set(t.e, n); t.e.style.left = `${(v.x * 0.5 + 0.5) * W}px`; t.e.style.top = `${(-v.y * 0.5 + 0.5) * H}px`;
     }
