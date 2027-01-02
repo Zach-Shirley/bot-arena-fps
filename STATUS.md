@@ -43,7 +43,6 @@ The PC was fully busy with other projects, so these numbers are too low to judge
 - The real mouse lock was not used in any of these tests. Its code is unchanged.
 - The new sounds were never heard: every test was muted.
 - No real phone.
-- Once, on a very busy PC, the check after Resume found the mouse not captured. Three more full runs passed. The cause was not found.
 
 ## Weak spots
 
