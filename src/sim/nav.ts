@@ -41,8 +41,8 @@ export class Nav {
   private g: Float32Array; private from: Int32Array; private fromKind: Uint8Array; private seen: Int32Array; private closed: Int32Array;
   private run = 0; private heap: Int32Array; private key: Float32Array; private hn = 0;
 
-  constructor(geom: Geom, bounds: [number, number, number, number], spawns: { x: number; y: number; z: number }[], pads: Pad[] = [], lamps: Lamp[] | null = null) {
-    this.geom = geom; this.pads = pads;
+  constructor(geom: Geom, bounds: [number, number, number, number], spawns: { x: number; y: number; z: number }[], pads: Pad[] = [], lamps: Lamp[] | null = null, deep = false) {
+    this.geom = geom; this.pads = pads; this.deep = deep;
     [this.minX, this.minZ] = [bounds[0], bounds[1]];
     this.nx = Math.round((bounds[2] - bounds[0]) / RES); this.nz = Math.round((bounds[3] - bounds[1]) / RES);
     this.col = new Int32Array(this.nx * this.nz).fill(-1);
@@ -56,6 +56,10 @@ export class Nav {
     if (lamps) this.makeLight(lamps);
   }
   private pads: Pad[];
+  /** A fall is fatal here, so routes keep a step back from every edge. */
+  private deep: boolean;
+  private gone(x: number, y: number, z: number): boolean { return this.geom.ground(x, z, y + 0.3, 0.05) < y - 6; }
+  private ledge(x: number, y: number, z: number, r: number): boolean { for (let k = 0; k < 8; k++) if (this.gone(x + Math.cos(k * 0.785) * r, y, z + Math.sin(k * 0.785) * r)) return true; return false; }
   /** Dark maps only: how well lit each tactical point is, 0 to 1. */
   light: Float32Array | null = null;
   private makeLight(lamps: Lamp[]): void {
@@ -82,7 +86,7 @@ export class Nav {
         // no balancing on thin walls: a drop on both sides rules a spot out
         let thin = false;
         for (const [ax, az] of [[0.3, 0], [0, 0.3]]) if (this.geom.ground(x + ax, z + az, real, 0.3, 0.05) < real - 0.6 && this.geom.ground(x - ax, z - az, real, 0.3, 0.05) < real - 0.6) thin = true;
-        if (thin) continue;
+        if (thin || (this.deep && this.ledge(x, real, z, 0.5))) continue;
         last = real;
         const id = this.px.length;
         this.px.push(x); this.py.push(real); this.pz.push(z);
@@ -117,14 +121,16 @@ export class Nav {
             if (this.line(x, z, bx, bz, this.py[b] + 0.02, 0.3)) out.push({ to: b, c: d + 1.6 + dy, k: JUMP });
           } else if (dy < -STEP && dy > -DROP_MAX && d <= 1.6) {
             if (g.ceiling(bx, bz, this.py[b]) < y + H) continue;
+            if (this.deep && this.gone(bx + ((bx - x) / d) * 1.7, this.py[b], bz + ((bz - z) / d) * 1.7)) continue;
             if (this.line(x, z, bx, bz, y, 0.1)) out.push({ to: b, c: d + 0.7 - dy * 0.12, k: DROP });
           }
         }
         if (near && !walked) sides++;
       }
       this.tight[a] = sides;
+      for (const p of this.pads) if (Math.abs(p.y - y) < 0.5) { const q = Math.hypot(p.x - x, p.z - z); if (q < 1.8) for (const o of out) o.c *= 1 + (1.8 - q) * 3; } // keep wide of pads unless using them
       // whoever stands on a pad is thrown, so flying is the only way on from there
-      const pad = this.pads.find((p) => Math.abs(p.y - y) < 0.4 && Math.hypot(p.x - x, p.z - z) < 0.75);
+      const pad = this.pads.find((p) => Math.abs(p.y - y) < 0.4 && Math.hypot(p.x - x, p.z - z) < 0.9);
       if (pad) { let b = -1, bd = 1.2; for (let q = 0; q < n; q++) { const d = Math.hypot(this.px[q] - pad.to[0], this.pz[q] - pad.to[2], this.py[q] - pad.to[1]); if (d < bd) { bd = d; b = q; } } if (b < 0) throw new Error(`pad at ${pad.x}, ${pad.z} lands nowhere`); out.length = 0; out.push({ to: b, c: pad.t * 4.5, k: PAD }); }
       L.push(out);
     }
@@ -190,11 +196,13 @@ export class Nav {
   /** True when a body can walk straight between two points on the same surface. */
   straight(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
     const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.3);
+    // a jump pad in the way would throw whoever cuts across it
+    for (const p of this.pads) if (Math.abs(p.y - ay) < 0.5 && Math.hypot(p.x - bx, p.z - bz) > 0.9) { const k = Math.max(0, Math.min(1, ((p.x - ax) * (bx - ax) + (p.z - az) * (bz - az)) / (d * d || 1))); if (Math.hypot(ax + (bx - ax) * k - p.x, az + (bz - az) * k - p.z) < 1.4) return false; }
     let y = ay;
     for (let i = 1; i <= n; i++) {
       const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
       const g = this.geom.ground(x, z, y);
-      if (Math.abs(g - y) > 0.31 || !this.geom.fits(x, z, g, H, R - 0.02)) return false;
+      if (Math.abs(g - y) > 0.31 || !this.geom.fits(x, z, g, H, R - 0.02) || (this.deep && this.ledge(x, g, z, 0.45))) return false;
       y = g;
     }
     return Math.abs(y - by) < 0.5;
@@ -289,7 +297,7 @@ export class Nav {
     const key = (x: number, z: number) => Math.floor(x / SP) * 4096 + Math.floor(z / SP);
     for (const a of order) {
       const x = this.px[a], z = this.pz[a], y = this.py[a];
-      let ok = true;
+      let ok = !this.pads.some((p) => Math.abs(p.y - y) < 0.5 && Math.hypot(p.x - x, p.z - z) < 1.3);
       for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1 && ok; i++) for (const q of bucket.get(key(x + i * SP, z + j * SP)) ?? []) {
         if (Math.abs(this.py[q] - y) < 1 && Math.hypot(this.px[q] - x, this.pz[q] - z) < SP) { ok = false; break; }
       }

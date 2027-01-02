@@ -1,12 +1,16 @@
 import { Geom, SIGHT } from '../geom.ts';
 import { Nav } from '../nav.ts';
+import { deepMine } from './deepmine.ts';
 import { dyeYard } from './dyeyard.ts';
+import { highRise } from './highrise.ts';
+import { longPier } from './longpier.ts';
 import { oldTown } from './oldtown.ts';
+import { pressHall } from './presshall.ts';
 import { steelworks } from './steelworks.ts';
 import { aimRange, movementYard } from './tests.ts';
 import type { GameMap, MapDef, Spawn } from './types.ts';
 
-export const MAPS: Record<string, () => MapDef> = { steelworks, oldtown: oldTown, dyeyard: dyeYard, yard: movementYard, range: aimRange };
+export const MAPS: Record<string, () => MapDef> = { steelworks, oldtown: oldTown, dyeyard: dyeYard, highrise: highRise, longpier: longPier, deepmine: deepMine, presshall: pressHall, yard: movementYard, range: aimRange };
 export const MAP_IDS = Object.keys(MAPS);
 const cache = new Map<string, GameMap>();
 
@@ -24,7 +28,7 @@ export function loadMap(id: string): GameMap {
   for (const s of def.spawns) { const g = geom.ground(s.x, s.z, s.y + 0.3); if (g > -10) s.y = g; s.yaw = faceOpen(geom, s); }
   // routes are planned as if moving things were out of the way; bots deal with them when they get there
   const held = def.movers.map((m) => { const s = def.solids[m.solid], b = s.blocks; s.blocks = 0; return [s, b] as const; });
-  const map: GameMap = { ...def, geom, nav: new Nav(geom, b, def.spawns, def.pads, def.dark ? def.lamps : null) };
+  const map: GameMap = { ...def, geom, nav: new Nav(geom, b, def.spawns, def.pads, def.dark ? def.lamps : null, def.pit > -30) };
   for (const [s, b] of held) s.blocks = b;
   cache.set(id, map);
   return map;

@@ -468,6 +468,7 @@ export class Brain implements Controller {
     this.move(w, e, b, sees);
     if (this.habit) this.quirk(w, e, b, sees);
     if (w.map.movers.length) this.mind(w, e);
+    if (w.map.pit > -30) this.edge(w, e);
   }
 
   /** The habit itself, on top of ordinary play. */
@@ -491,12 +492,28 @@ export class Brain implements Controller {
       if (t > this.humAt) { this.humAt = t + 1.5; w.ev('hum', e.id, e.x, e.y + 1.3, e.z); w.noises.push({ id: e.id, x: e.x, y: e.y + 1, z: e.z, radius: 9, kind: N_STEP }); }
     } else if (h === 'longshot' && t - e.lastShot < DT * 1.5 && e.slot === 0) this.shotsHere++;
   }
+  /** A fatal drop ahead: pull back. In the air over nothing: steer for the nearest floor. */
+  private edge(w: World, e: Ent): void {
+    if (e.fly > 0 || e.hook) return; const g = w.geom, inp = e.input, sy = Math.sin(e.yaw), cy = Math.cos(e.yaw), wx = -sy * inp.fwd + cy * inp.side, wz = -cy * inp.fwd - sy * inp.side, k = e.grounded ? 0.2 : 0.3, gone = (x: number, z: number) => g.ground(x, z, e.y + 0.3, 0.12) < w.map.pit;
+    let x = 0, z = 0; if (e.grounded) { const s = e.speed; if (!gone(e.x + e.vx * k + wx * 0.3, e.z + e.vz * k + wz * 0.3) && !(s > 4 && gone(e.x + e.vx * 0.32, e.z + e.vz * 0.32))) return; if (s > 0.8) { x = -e.vx / s; z = -e.vz / s; } else { const n = w.map.nav, a = n.nearest(e.x, e.y, e.z), q = this.way[this.wi]; x = -wx; z = -wz; if (a >= 0) { x = n.px[a] - e.x; z = n.pz[a] - e.z; if (q && Math.hypot(x, z) < 0.35) { /* safe here: slide along the edge instead */ const c = [[wz, -wx], [-wz, wx]].find(([p, r]) => !gone(e.x + p * 0.5, e.z + r * 0.5)); if (c) { x = c[0]; z = c[1]; } } const l = Math.hypot(x, z) || 1; x /= l; z /= l; } } }
+    else { if (!gone(e.x, e.z) && !gone(e.x + e.vx * k, e.z + e.vz * k)) return; const n = w.map.nav, a = n.nearest(e.x, e.y, e.z, 8); if (a < 0) return; x = n.px[a] - e.x - e.vx * 0.25; z = n.pz[a] - e.z - e.vz * 0.25; const l = Math.hypot(x, z) || 1; x /= l; z /= l; }
+    inp.fwd = clamp(-(x * sy + z * cy), -1, 1); inp.side = clamp(x * cy - z * sy, -1, 1); inp.sprint = inp.jump = false; if (e.sliding) inp.crouch = false;
+  }
+  private way0 = 0; private wayT = 0; private turnAt = 0;
   /** Presses: wait at the edge of one that is shaking, and get out from under it. */
   private mind(w: World, e: Ent): void {
     if (this.s.react > 0.6 && (e.id + Math.floor(w.time / 5)) % 3 === 0) return; // beginners forget now and then
     const inp = e.input, sy = Math.sin(e.yaw), cy = Math.cos(e.yaw), vx = -sy * inp.fwd + cy * inp.side, vz = -cy * inp.fwd - sy * inp.side;
     for (const m of w.map.movers) {
-      if (m.kind !== 'press' || !pressWarns(m, w.time + 0.35)) continue; const s = w.geom.solids[m.solid], hx = s.hx + 0.45, hz = s.hz + 0.45, dx = e.x - s.cx, dz = e.z - s.cz; if (e.y > s.y1 || e.y < s.y0 - 9) continue;
+      if (m.kind === 'cart') {
+        // something in the way that the map's routes don't know about: round the nearer end
+        const s = w.geom.solids[m.solid], hx = s.hx + 0.42, hz = s.hz + 0.42, dx = e.x - s.cx, dz = e.z - s.cz; if ((!vx && !vz) || e.y > s.y1 - 0.2 || Math.abs(dx) > hx + 1.6 || Math.abs(dz) > hz + 1.6) continue;
+        let hit = false; for (const q of [0.5, 1, 1.5]) if (Math.abs(dx + vx * q) < hx && Math.abs(dz + vz * q) < hz) hit = true; if (!hit) continue;
+        const end = Math.abs(dz) / hz > Math.abs(dx) / hx, p = this.way[this.wi], tx = p ? p.x - s.cx : dx + vx * 6, tz = p ? p.z - s.cz : dz + vz * 6, n = w.map.nav;
+        if (w.time > this.wayT) { const a = end ? [dx, hx, tx] : [dz, hz, tz], c = (k: number) => Math.abs(a[1] * k - a[0]) + Math.abs(a[1] * k - a[2]) + (end || n.at(e.x, e.y, s.cz + k * (hz + 0.5)) >= 0 ? 0 : 50); this.way0 = c(1) < c(-1) ? 1 : -1; this.turnAt = w.time + 2.2; } else if (w.time > this.turnAt) { this.way0 *= -1; this.turnAt = w.time + 3; } this.wayT = w.time + 0.5;
+        let x = end ? this.way0 : Math.sign(dx) * (Math.abs(dx) < hx + 0.15 ? 0.5 : 0), z = end ? Math.sign(dz) * (Math.abs(dz) < hz + 0.15 ? 0.5 : 0) : this.way0; const l = Math.hypot(x, z) || 1; x /= l; z /= l; inp.fwd = clamp(-(x * sy + z * cy), -1, 1); inp.side = clamp(x * cy - z * sy, -1, 1); if (inp.fwd < 0.5) inp.sprint = false; continue;
+      }
+      if (m.kind !== 'press') continue; const s = w.geom.solids[m.solid], low = s.y0 < e.y + 1.95; if (!low && !pressWarns(m, w.time + 0.35)) continue; const hx = s.hx + 0.45, hz = s.hz + 0.45, dx = e.x - s.cx, dz = e.z - s.cz; if (e.y > s.y1 - 0.5 || e.y > s.y1 || e.y < s.y0 - 9) continue;
       if (Math.abs(dx) < hx && Math.abs(dz) < hz) { const ox = hx - Math.abs(dx), oz = hz - Math.abs(dz), x = ox < oz ? Math.sign(dx) || 1 : 0, z = ox < oz ? 0 : Math.sign(dz) || 1; inp.fwd = -(x * sy + z * cy); inp.side = x * cy - z * sy; inp.sprint = inp.fwd > 0.6; inp.crouch = false; return; }
       const nx = dx + vx * 1.5, nz = dz + vz * 1.5; if (Math.abs(nx) < hx && Math.abs(nz) < hz) { inp.fwd = inp.side = 0; inp.sprint = false; this.spotT = w.time; }
     }

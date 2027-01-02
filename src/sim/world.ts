@@ -16,7 +16,7 @@ export const MODES: Record<ModeId, Mode> = {
   tdm: { id: 'tdm', name: 'Team Deathmatch', blurb: 'Four against four. First team to 50 kills.', teams: true, limit: 50, time: 480, respawn: 3, size: 8 },
   koth: { id: 'koth', name: 'King of the Hill', blurb: 'Hold the moving zone. One point a second, first to 120.', teams: true, limit: 120, time: 540, respawn: 4, size: 8 },
   duel: { id: 'duel', name: 'Duel', blurb: 'You against one bot. First to 10 kills.', teams: false, limit: 10, time: 420, respawn: 1.6, size: 2 },
-  lms: { id: 'lms', name: 'Last One Standing', blurb: 'Three lives each. Outlast everyone.', teams: false, limit: 1e9, time: 420, respawn: 2, size: 5, lives: 3 },
+  lms: { id: 'lms', name: 'Last One Standing', blurb: 'Four lives each. Outlast everyone.', teams: false, limit: 1e9, time: 420, respawn: 2, size: 5, lives: 4 },
   ladder: { id: 'ladder', name: 'Weapon Ladder', blurb: 'Two kills move you to the next gun. A knife kill knocks someone back. First through all seven.', teams: false, limit: 14, time: 600, respawn: 1.6, size: 6, ladder: ['smg', 'rifle', 'shotgun', 'burst', 'pistol', 'sniper', 'launcher'] },
   practice: { id: 'practice', name: 'Target practice', blurb: 'Moving targets that never shoot. No clock.', teams: false, limit: 1e9, time: 1e9, respawn: 1.5, size: 7 },
 };
@@ -188,7 +188,7 @@ export class World implements MoveSounds {
   private hazards(e: Ent): void {
     if (e.y < this.map.pit) { this.ev('fell', e.id, e.x, e.y, e.z); this.lose(e, 'fall'); return; }
     if (e.grounded) {
-      for (const p of this.map.pads) if (Math.abs(e.y - p.y) < 0.3 && Math.hypot(e.x - p.x, e.z - p.z) < 0.85) { const t = p.t; e.vx = (p.to[0] - e.x) / t; e.vz = (p.to[2] - e.z) / t; e.vy = (p.to[1] - e.y) / t + 0.5 * 16.5 * t; e.grounded = false; e.sliding = false; e.dashT = 0; e.coyote = 0; e.fly = t; this.ev('bounceUp', e.id, e.x, e.y, e.z); this.noise(e, 22, N_ACT); break; }
+      for (const p of this.map.pads) if (Math.abs(e.y - p.y) < 0.3 && Math.hypot(e.x - p.x, e.z - p.z) < 0.78) { const t = p.t; e.vx = (p.to[0] - e.x) / t; e.vz = (p.to[2] - e.z) / t; e.vy = (p.to[1] - e.y) / t + 0.5 * 16.5 * t; e.grounded = false; e.sliding = false; e.dashT = 0; e.coyote = 0; e.fly = t; this.ev('bounceUp', e.id, e.x, e.y, e.z); this.noise(e, 22, N_ACT); break; }
       for (const p of this.springs) if (e.grounded && Math.abs(e.y - p.y) < 0.4 && Math.hypot(e.x - p.x, e.z - p.z) < 0.8 && this.geom.ceiling(e.x, e.z, e.y) > e.y + e.height + 0.5) { e.vy = SPRING.up; e.grounded = false; e.sliding = false; e.coyote = 0; this.ev('bounceUp', e.id, e.x, e.y, e.z); this.noise(e, 18, N_ACT); if (p.owner !== e.id && this.ents[p.owner].team !== e.team) { e.shovedBy = p.owner; e.shovedAt = this.time; } }
     }
     for (const m of this.map.movers) {
