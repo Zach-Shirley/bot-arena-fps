@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { launch } from './launch.ts';
 const url = process.argv[2] ?? 'http://localhost:5187/';
-const views: Record<string, number[]> = { steelworks: [5.6, 1.8, 9.6, 0.86, 0.1, 68], oldtown: [12.6, 5.4, 7.5, 1.0, -0.08, 66], dyeyard: [-7, 1.7, 9, -0.75, 0.06, 74], highrise: [-13.5, 6.2, 12.5, -0.72, -0.12, 70], longpier: [-34, 7.4, 2.5, -1.5, -0.2, 62], deepmine: [-22.2, 1.7, -11.5, -1.3, 0.06, 74], presshall: [-12, 1.9, 3.4, -1.2, 0.07, 76] };
+const views: Record<string, number[]> = { steelworks: [5.6, 1.8, 9.6, 0.86, 0.1, 68], oldtown: [12.6, 5.4, 7.5, 1.0, -0.08, 66], dyeyard: [-7, 1.7, 9, -0.75, 0.06, 74], highrise: [-13.5, 6.2, 12.5, -0.72, -0.12, 70], longpier: [-33.3, 5.9, 0, -1.57, -0.1, 62], deepmine: [-13.4, 1.7, -12, -1.66, 0.05, 62], presshall: [-12, 1.9, 3.4, -1.2, 0.07, 76] };
 const b = await launch();
 for (const [map, v] of Object.entries(views)) { if (process.argv[3] && !process.argv[3].includes(map)) continue;
   const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); await p.addInitScript((m) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify({ map: m, muted: true, quality: 'high' })), map);

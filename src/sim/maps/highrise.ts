@@ -44,6 +44,7 @@ export function highRise(): MapDef {
     // crane arm
     b.span('plate', -11, -1.9, 7, 7.2, -0.85, 0.85, { edge: true }); for (const z of [-0.8, 0.8]) { b.tube('handrail', [-11, 6.6, z], [1, 0, 0], 9.2, 0.07, 0.07, { seg: 6, lm: 0.4 }); for (let x = -10.5; x < -2; x += 1.5) b.tube('handrail', [x, 6.6, z], [0.6, 0.8, 0], 0.55, 0.035, 0.035, { seg: 5, lm: 0.3 }); }
     b.tube('iron', [-10.4, 7.2, 0.7], [0.72, 0.66, -0.09], 13.6, 0.03, 0.03, { seg: 5, lm: 0.3 }); b.box('hazard', -10.8, 7.2, 0, 0.3, 1.5, 1.7, { edge: true });
+    b.span('brick', -14.2, -13.8, 0, 2.3, -12, -10.8, { edge: true }); // a screen for whoever starts in the corner
     // things to hide behind
     pipes(b, -10.6, 0, -4.6, 'z'); boards(b, -16.3, 0, 3.6, 5, 0.3); pipes(b, -15.8, 0, 9.6, 'x');
     b.span('brick', -12.4, -12, 0, 2.5, -0.4, 3.4, { edge: true }); b.span('brick', -12.4, -12, 0, 1.15, 3.4, 5.2, { edge: true }); b.span('brick', -12.38, -12.02, 1.15, 1.55, 3.4, 4.1, { edge: true });
@@ -52,7 +53,7 @@ export function highRise(): MapDef {
     for (const z of [-2.2, 1.9]) b.cyl('girder', -8, 0, z - 0.2, 0.42, 1.1, { tint: own });
     b.box('dark', -20.2, 0, 7.8, 0.9, 1.5, 1.8, { edge: true }); b.box('screen', -19.74, 0.9, 7.8, 0.02, 0.35, 0.8, { ghost: true, tint: 0x40c8b0 });
     b.lamp(-17, 2.9, -7, LAMP, 11, 0.2).box('lampglow', -17, 2.96, -7, 1.2, 0.08, 0.18, { ghost: true }); b.lamp(-17, 2.9, 10.6, LAMP, 8, 0.2).box('lampglow', -17, 2.96, 10.6, 1.2, 0.08, 0.18, { ghost: true });
-    const E = -H; b.spawn(-19.8, -10.6, E).spawn(-19.8, -4, E).spawn(-17.4, -0.6, E).spawn(-17.2, 6.4, E).spawn(-19.6, 10.6, E).spawn(-12.4, -9.4, E).spawn(-12.2, 9.2, E).spawn(-19.4, -5, E, 3.6).spawn(-19, 8, E, 3.6);
+    const E = -H; b.spawn(-20, -6.4, E).spawn(-19.8, -3.4, E).spawn(-17.4, -0.6, E).spawn(-17.2, 6.4, E).spawn(-19.6, 10.6, E).spawn(-12.4, -9.4, E).spawn(-12.2, 9.2, E).spawn(-19.4, -5, E, 3.6).spawn(-19, 8, E, 3.6).spawn(-19.9, -11, E, 3.6);
     b.zone(-10, 7, 2.6, 2.6); b.pickup(-14, 2.4, 3.6, 45); b.pickup(0, -7.5, 0, 45);
     // the city, far below and far off
     for (const [x, z, w, h, d] of [[-46, -30, 13, 2, 12], [-58, 6, 15, 7, 15], [-40, 36, 11, -3, 11], [-14, -52, 14, 5, 12], [6, 56, 12, 0, 12]]) { b.box('panel', x, -44, z, w, 44 + h, d, { ghost: true, lm: 0.06, tint: 0x54607c }); b.box('panel', x, h, z, w * 0.6, 2.4, d * 0.6, { ghost: true, lm: 0.1, tint: 0x54607c }); }
