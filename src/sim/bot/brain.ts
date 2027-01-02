@@ -1,5 +1,7 @@
 import { SHOT, SIGHT } from '../geom.ts';
-import { DROP, JUMP, type Way } from '../nav.ts';
+import { DROP, JUMP, PAD, type Way } from '../nav.ts';
+import { pressWarns } from '../movers.ts';
+import { COPIES, RIVALS, bend, type HabitId } from './habits.ts';
 import { HIST, HSTRIDE, type Ent } from '../player.ts';
 import { Rng, clamp, wrap } from '../rng.ts';
 import { FRAG, PRIMARIES, SHELL, type WeaponId } from '../weapons.ts';
@@ -18,9 +20,9 @@ interface Belief {
 }
 /** How strongly a flanking bot avoids open ground, against walking distance. */
 const GO_ROUND = 7;
-export type Plan = 'roam' | 'fight' | 'cover' | 'hold' | 'hunt' | 'zone' | 'item' | 'dodge' | 'close';
+export type Plan = 'roam' | 'fight' | 'cover' | 'hold' | 'hunt' | 'zone' | 'item' | 'dodge' | 'close' | 'perch';
 
-export interface Traits { bold: number; weapon: WeaponId | null; }
+export interface Traits { bold: number; weapon: WeaponId | null; habit: HabitId | null; }
 
 export class Brain implements Controller {
   s: Skill; rng: Rng; level: number;
@@ -48,6 +50,10 @@ export class Brain implements Controller {
   private landed = new Map<number, { dmg: number; t: number }>(); private took = 0; private tookT = -9;
   /** Where enemies have been met this match. Kept across lives, so a favourite spot stops being safe. */
   private haunts: Float32Array | null = null; private hauntT = 0;
+  /** A named rival's habit, and for the Foreman the one being copied. */
+  rival: HabitId | null; habit: HabitId | null; private plain: Skill; private copyAt = 0;
+  /** Charge: when the horn ends and the run ends. Perch: shots fired from here. */
+  windTill = 0; chargeTill = 0; private shotsHere = 0; private humAt = 0; private blastAt = 0;
   /** Test counters. */
   jams = 0; longestJam = 0; jamAt: number[][] = [];
 
@@ -56,8 +62,12 @@ export class Brain implements Controller {
     this.s = typeof level === 'number' ? skillAt(level) : level;
     this.rng = new Rng(seed);
     this.bold = traits?.bold ?? this.rng.range(0.25, 0.85);
-    this.favourite = traits?.weapon ?? null;
+    this.favourite = traits?.weapon ?? null; this.plain = this.s;
+    this.rival = this.habit = traits?.habit ?? null; if (this.rival) this.become(this.rival === 'foreman' ? COPIES[0] : this.rival);
   }
+  private become(h: HabitId): void { this.habit = h; this.s = bend(this.plain, h); this.favourite = RIVALS[h].weapon; if (h === 'tusk' || h === 'magnet') this.bold = 1; }
+  /** New skill at the same habits, for bots that adapt during a match. */
+  retune(s: Skill): void { this.plain = s; this.s = this.habit ? bend(s, this.habit) : s; }
 
   onLanded(w: World, _e: Ent, id: number, dmg: number): void { const l = this.landed.get(id); if (l && w.time - l.t < 6) { l.dmg += dmg; l.t = w.time; } else this.landed.set(id, { dmg, t: w.time }); }
   /** Health the bot would guess an enemy has left, going only by the hits it has landed. */
@@ -67,11 +77,14 @@ export class Brain implements Controller {
     this.landed.clear(); this.took = 0;
     this.beliefs.clear(); this.target = null; this.way = []; this.plan = 'roam'; this.fragPlan = null; this.pain = null; this.prob = null; this.probFor = -1;
     this.vyaw = this.vpitch = this.fx = this.fy = 0; this.nextThink = 0; this.lookYaw = e.yaw; this.lookPitch = 0; this.jam = 0; this.spotT = w.time; this.spotX = e.x; this.spotZ = e.z;
+    this.windTill = this.chargeTill = this.shotsHere = this.blastAt = 0; if (this.habit) e.gear = RIVALS[this.habit].gear; if (this.rival === 'foreman') w.ev('copy', e.id, e.x, e.y, e.z);
     this.nextFrag = w.time + this.rng.range(2, 5); this.coverTill = this.holdTill = this.lowTill = 0; this.peekFrom = -1;
   }
   onDeath(w: World, e: Ent): void {
     // remembers where it was killed from, if it ever saw or felt where that was
     const b = e.killer >= 0 && e.killer !== e.id ? this.beliefs.get(e.killer) : null; if (b && w.time - b.t < 3) this.noteHaunt(w, b.x, b.y, b.z, 3);
+    if (this.rival === 'foreman') { this.copyAt = (this.copyAt + 1) % COPIES.length; this.become(COPIES[this.copyAt]); e.nextPrimary = this.favourite!; return; }
+    if (this.rival) return;
     if (this.favourite === null || this.rng.chance(0.2)) e.nextPrimary = pickWeapon(this.rng);
   }
   onHurt(w: World, e: Ent, from: Ent | null, dmg: number): void {
@@ -109,6 +122,8 @@ export class Brain implements Controller {
           if (g.clear(e.x, ey, e.z, o.x + px, mid + 0.15, o.z + pz, SIGHT) || g.clear(e.x, ey, e.z, o.x - px, mid + 0.15, o.z - pz, SIGHT)) part += 0.3;
         }
         if (part > 0) head = head && !body;
+        // in the dark only the lamps, or being close, give someone away
+        if (w.map.dark && d > 7 + 45 * w.lit(o)) part = 0;
       }
       if (part === 0) {
         const b = this.beliefs.get(o.id);
@@ -277,6 +292,11 @@ export class Brain implements Controller {
     return pick;
   }
 
+  /** Somewhere high or open with a long view, well away from whoever it has in mind. */
+  private perch(w: World, e: Ent): void {
+    const n = w.map.nav, b = this.target; let best = -1, bs = -1e9; for (let i = 0; i < 60; i++) { const a = this.rng.int(n.tn), d = b ? Math.hypot(n.tx[a] - b.x, n.tz[a] - b.z) : 20, me = Math.hypot(n.tx[a] - e.x, n.tz[a] - e.z); const sc = n.open[a] * 26 + Math.min(6, n.ty[a]) * 0.7 - Math.max(0, 15 - d) * 1.3 - me * 0.2 - (me < 6 ? 12 : 0) + this.rng.next() * 4; if (sc > bs) { bs = sc; best = a; } }
+    this.shotsHere = 0; this.goalTac = -1; if (this.goTo(w, e, best, null)) this.plan = 'perch';
+  }
   private decide(w: World, e: Ent): void {
     const n = w.map.nav, T = n.tn, s = this.s, t = w.time, r = this.rng, wp = e.weapon;
     this.nextThink = t + s.think * r.range(0.8, 1.25);
@@ -295,6 +315,11 @@ export class Brain implements Controller {
     if (this.plan === 'dodge' && t < this.coverTill && !(sees && this.arrived)) return;
 
     const bt = b ? n.tacAt(b.x, b.y, b.z) : -1;
+    if (this.habit === 'longshot') {
+      if (this.plan === 'perch' && !this.arrived && !(sees && b && this.dist(e, b) < 9)) return;
+      if (this.shotsHere >= 2 && e.burstLeft === 0) { this.perch(w, e); return; }
+      if (!sees && (!b || t - b.t > 2.5) && this.plan !== 'item' && w.mode.id !== 'koth') { if (this.plan !== 'perch' && this.plan !== 'hold') this.perch(w, e); else if (this.plan === 'perch') { this.plan = 'hold'; this.holdTill = t + 7; this.way = []; this.goalTac = -1; } else if (t > this.holdTill) this.perch(w, e); return; }
+    }
     // fall back to heal, but only once out of sight: leaving a fight in plain view loses far more of them than it saves
     if (b && low && sees) this.lowTill = t + 1;
     if (b && !sees && low && t - b.t < 6 && t > this.lowTill) {
@@ -441,6 +466,40 @@ export class Brain implements Controller {
     if (sees && b && !(this.plan === 'cover' && !this.arrived && s.cover > 0.4 && this.dist(e, b) > 4 && e.reloadUntil > 0)) this.aimAt(w, e, b);
     else this.glance(w, e, b);
     this.move(w, e, b, sees);
+    if (this.habit) this.quirk(w, e, b, sees);
+    if (w.map.movers.length) this.mind(w, e);
+  }
+
+  /** The habit itself, on top of ordinary play. */
+  private quirk(w: World, e: Ent, b: Belief | null, sees: boolean): void {
+    const inp = e.input, t = w.time, d = b ? this.dist(e, b) : 99, ready = t >= e.gearReady, h = this.habit; inp.gear = false; inp.gearPitch = undefined;
+    const toward = (k: number) => { const dx = b!.x - e.x, dz = b!.z - e.z, l = Math.hypot(dx, dz) || 1, sy = Math.sin(e.yaw), cy = Math.cos(e.yaw), x = (dx / l) * k, z = (dz / l) * k; inp.fwd = clamp(-(x * sy + z * cy), -1, 1); inp.side = clamp(x * cy - z * sy, -1, 1); };
+    if (h === 'tusk') {
+      if (t < this.windTill) { inp.fwd = inp.side = 0; inp.fire = false; if (!b) this.windTill = this.chargeTill = 0; }
+      else if (t < this.chargeTill && b && sees) { const n = w.map.nav, dx = (b.x - e.x) / (d || 1), dz = (b.z - e.z) / (d || 1); if (n.at(e.x + dx * 1.6, e.y, e.z + dz * 1.6, 1.1) >= 0) { toward(1); inp.sprint = true; if (ready && d > 4) inp.gear = !e.prev.gear; } else this.chargeTill = 0; }
+      else if (sees && b && ready && d > 4.5 && d < 19 && t > this.chargeTill + 2.2 && Math.abs(b.y - e.y) < 1.2) { this.windTill = t + 0.65; this.chargeTill = t + 2; w.ev('taunt', e.id, e.x, e.y + 1.4, e.z); w.noises.push({ id: e.id, x: e.x, y: e.y + 1.4, z: e.z, radius: 34, kind: 2 }); }
+    } else if (h === 'magnet') {
+      if (sees && b && ready && d > 7.5 && d < 27 && t - b.since > 0.25) { const off = Math.abs(wrap(Math.atan2(-(b.x - e.x), -(b.z - e.z)) - e.yaw)); if (off < 0.5 / d + 0.02) inp.gear = !e.prev.gear; }
+    } else if (h === 'bellows') {
+      if (sees && b && ready && e.grounded) {
+        if (d < 5) { inp.gear = !e.prev.gear; } else if (d < 26 && t > this.blastAt && w.geom.ceiling(e.x, e.z, e.y) > e.y + 4.6) { inp.gear = !e.prev.gear; inp.gearPitch = -1.4; this.blastAt = t + this.rng.range(0.4, 1.6); }
+      }
+    } else if (h === 'hush') {
+      const o = b ? w.ents[b.id] : null;
+      if (!sees && b && t - b.t < 8 && d < 17) { inp.sprint = false; inp.crouch = true; inp.jump = inp.jump && this.jam > 0; }
+      if (sees && b && o) { const facing = Math.abs(wrap(Math.atan2(-(e.x - o.x), -(e.z - o.z)) - o.yaw)); if (facing > 1.15 && t - this.tookT > 2 && d > 1.4 && Math.abs(b.y - e.y) < 1.4) { inp.fire = inp.ads = inp.jump = false; inp.crouch = d > 3.2; toward(1); } }
+      if (t > this.humAt) { this.humAt = t + 1.5; w.ev('hum', e.id, e.x, e.y + 1.3, e.z); w.noises.push({ id: e.id, x: e.x, y: e.y + 1, z: e.z, radius: 9, kind: N_STEP }); }
+    } else if (h === 'longshot' && t - e.lastShot < DT * 1.5 && e.slot === 0) this.shotsHere++;
+  }
+  /** Presses: wait at the edge of one that is shaking, and get out from under it. */
+  private mind(w: World, e: Ent): void {
+    if (this.s.react > 0.6 && (e.id + Math.floor(w.time / 5)) % 3 === 0) return; // beginners forget now and then
+    const inp = e.input, sy = Math.sin(e.yaw), cy = Math.cos(e.yaw), vx = -sy * inp.fwd + cy * inp.side, vz = -cy * inp.fwd - sy * inp.side;
+    for (const m of w.map.movers) {
+      if (m.kind !== 'press' || !pressWarns(m, w.time + 0.35)) continue; const s = w.geom.solids[m.solid], hx = s.hx + 0.45, hz = s.hz + 0.45, dx = e.x - s.cx, dz = e.z - s.cz; if (e.y > s.y1 || e.y < s.y0 - 9) continue;
+      if (Math.abs(dx) < hx && Math.abs(dz) < hz) { const ox = hx - Math.abs(dx), oz = hz - Math.abs(dz), x = ox < oz ? Math.sign(dx) || 1 : 0, z = ox < oz ? 0 : Math.sign(dz) || 1; inp.fwd = -(x * sy + z * cy); inp.side = x * cy - z * sy; inp.sprint = inp.fwd > 0.6; inp.crouch = false; return; }
+      const nx = dx + vx * 1.5, nz = dz + vz * 1.5; if (Math.abs(nx) < hx && Math.abs(nz) < hz) { inp.fwd = inp.side = 0; inp.sprint = false; this.spotT = w.time; }
+    }
   }
 
   private weapons(w: World, e: Ent, b: Belief | null, sees: boolean): void {
@@ -518,7 +577,7 @@ export class Brain implements Controller {
     if (wp.scope || dh > (wp.id === 'smg' ? 11 : wp.id === 'shotgun' ? 9 : 7.5)) inp.ads = s.react < 0.6 || wp.scope || dh > 14;
     if (!on || this.fragPlan) return;
     if (wp.id === 'shotgun' && dh > 15) return;
-    if (wp.scope && (e.ads < 0.95 || t - this.onSince < s.click * 0.9)) return;
+    if (wp.scope && (e.ads < 0.95 || t - this.onSince < (this.habit === 'longshot' ? 0.45 + s.click * 1.6 : s.click * 0.9))) return;
     if (wp.projectile && dh < 4.5) return;
     if (wp.auto) {
       if (t < this.pauseTill) return;
@@ -586,11 +645,14 @@ export class Brain implements Controller {
       if (this.range > 0 && mx * fx + mz * fz < 0.2) this.held += DT; else this.held = 0;
       this.way = []; this.wi = 0;
     } else if (this.wi < this.way.length) {
+      if (!e.grounded && e.fly > 0) { // thrown by a jump pad: it lands where it lands
+        while (this.wi + 1 < this.way.length && this.way[this.wi].link !== PAD && this.way[this.wi + 1].link === PAD) this.wi++; this.spotT = t; return;
+      }
       let p = this.way[this.wi], dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
       // fell off the route, or circling without getting closer: plan again from here
       const reach = d + Math.abs(p.y - e.y);
       if (this.wi !== this.nearWi || reach < this.nearD - 0.25) { this.nearWi = this.wi; this.nearD = reach; this.nearT = t; }
-      const fell = e.grounded && t > this.nearT + 0.15 && ((p.link === JUMP && p.y > e.y + 1.4) || (p.link === 0 && p.y > e.y + 0.65 && (d < (p.y - e.y) * 1.2 || t - this.nearT > 0.4)));
+      const fell = e.grounded && t > this.nearT + 0.15 && ((p.link === JUMP && p.y > e.y + 1.4) || (p.link === PAD && t - this.nearT > 0.5 && d > 1) || (p.link === 0 && p.y > e.y + 0.65 && (d < (p.y - e.y) * 1.2 || t - this.nearT > 0.4)));
       if ((fell || (e.grounded && t - this.nearT > 2.2)) && this.goalTac >= 0 && t > this.replanT) {
         this.replanT = t + 0.8; this.nearWi = -1; const g = this.goalTac; this.goalTac = -1; this.goTo(w, e, g, null);
         if (this.wi >= this.way.length) return; p = this.way[this.wi]; dx = p.x - e.x; dz = p.z - e.z; d = Math.hypot(dx, dz);

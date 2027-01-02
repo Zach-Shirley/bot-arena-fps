@@ -1,5 +1,5 @@
 import { ALL, BOX, CYL, LIGHT, MOVE, RAMP, SHOT, SIGHT, type Solid } from '../geom.ts';
-import type { Extra, Lamp, Look, MapDef, Pickup, Prim, PrimOpts, Spawn, V3, Zone } from './types.ts';
+import type { Belt, Extra, Lamp, Look, MapDef, Mover, Pad, Pickup, Prim, PrimOpts, Spawn, V3, Zone } from './types.ts';
 
 export interface BoxOpts extends PrimOpts { blocks?: number; ghost?: boolean; hidden?: boolean; }
 
@@ -7,6 +7,7 @@ export interface BoxOpts extends PrimOpts { blocks?: number; ghost?: boolean; hi
 export class Builder {
   solids: Solid[] = []; prims: Prim[] = []; lamps: Lamp[] = []; extras: Extra[] = [];
   spawns: Spawn[] = []; zones: Zone[] = []; pickups: Pickup[] = [];
+  pads: Pad[] = []; belts: Belt[] = []; movers: Mover[] = []; pit = -40; dark = false;
   /** 1 normally; -1 while building the half-turn copy. */
   private f = 1;
   private side = 0;
@@ -114,8 +115,17 @@ export class Builder {
   pickup(x: number, z: number, y = 0, every = 40): this { this.pickups.push({ x: x * this.f, y, z: z * this.f, every }); return this; }
   extra(kind: string, x: number, y: number, z: number, yaw = 0, s = 1, data?: number[]): this { this.extras.push({ kind, x: x * this.f, y, z: z * this.f, yaw: this.yw(yaw), s, data }); return this; }
 
+  pad(x: number, y: number, z: number, to: V3, t: number): this { const f = this.f; this.pads.push({ x: x * f, y, z: z * f, to: [to[0] * f, to[1], to[2] * f], t }); return this; }
+  belt(x0: number, x1: number, z0: number, z1: number, y: number, vx: number, vz: number): this { const f = this.f; this.belts.push({ x0: Math.min(x0 * f, x1 * f), x1: Math.max(x0 * f, x1 * f), z0: Math.min(z0 * f, z1 * f), z1: Math.max(z0 * f, z1 * f), y, vx: vx * f, vz: vz * f }); return this; }
+  /** One solid box that moves, with whatever `draw` adds drawn on it. Everything is placed where it stands at rest. */
+  mover(kind: Mover['kind'], axis: Mover['axis'], travel: number, period: number, phase: number, mat: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, draw: () => void): this {
+    const at = this.solids.length, n = this.prims.length; this.span(mat, x0, x1, y0, y1, z0, z1, { hidden: true, blocks: MOVE | SHOT | SIGHT }); const s = this.solids[at];
+    if (axis === 'x') s.sweepX = Math.abs(travel); if (axis === 'z') s.sweepZ = Math.abs(travel); draw(); this.solids.length = at + 1;
+    this.movers.push({ kind, solid: at, axis, travel: axis === 'y' ? travel : travel * this.f, period, phase, prims: this.prims.splice(n) }); return this;
+  }
+
   done(id: string, name: string, blurb: string, test: boolean, bounds: [number, number, number, number], top: number, look: Look): MapDef {
-    return { id, name, blurb, test, bounds, top, look, solids: this.solids, prims: this.prims, lamps: this.lamps, extras: this.extras, spawns: this.spawns, zones: this.zones, pickups: this.pickups };
+    return { id, name, blurb, test, bounds, top, look, solids: this.solids, prims: this.prims, lamps: this.lamps, extras: this.extras, spawns: this.spawns, zones: this.zones, pickups: this.pickups, pads: this.pads, belts: this.belts, movers: this.movers, pit: this.pit, dark: this.dark };
   }
 }
 export { ALL, LIGHT, MOVE, SHOT, SIGHT };

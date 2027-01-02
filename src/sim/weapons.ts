@@ -44,6 +44,23 @@ export const WEAPONS: Record<WeaponId, Weapon> = {
 };
 export const PRIMARIES: WeaponId[] = ['rifle', 'smg', 'shotgun', 'burst', 'sniper', 'launcher'];
 
+/**
+ * Gear: one extra tool on its own key. It moves people about and does little or no damage.
+ * wait: seconds before it can be used again.
+ */
+export type GearId = 'dash' | 'hook' | 'cannon' | 'spring';
+export const GEAR: Record<GearId, { id: GearId; name: string; blurb: string; wait: number }> = {
+  dash: { id: 'dash', name: 'Dash', blurb: 'A burst of speed the way you are moving, on the ground or in the air', wait: 3 },
+  hook: { id: 'hook', name: 'Hook', blurb: 'Pulls you to the wall, ledge or robot you point at. Jump lets go', wait: 5 },
+  cannon: { id: 'cannon', name: 'Air Cannon', blurb: 'Shoves robots away and you backwards. Fire it at the floor to leap', wait: 4 },
+  spring: { id: 'spring', name: 'Spring', blurb: 'Drops a pad that throws anyone who steps on it high into the air', wait: 7 },
+};
+export const GEARS = Object.keys(GEAR) as GearId[];
+export const DASH = { speed: 16, time: 0.19 };
+export const HOOK = { reach: 28, pull: 18, time: 1.5 };
+export const CANNON = { reach: 7.5, cone: 0.8, push: 13, lift: 4.5, self: 11, damage: 12 };
+export const SPRING = { up: 11.2, last: 12 };
+
 export const MELEE = { damage: 60, back: 120, range: 2.3, time: 0.55, hitAt: 0.12 };
 export const FRAG = { damage: 125, radius: 6.2, fuse: 2.0, speed: 16.5, gravity: 14, carry: 2 };
 export const SHELL = { damage: 105, radius: 4.4, fuse: 1.5, speed: 27, gravity: 14 };

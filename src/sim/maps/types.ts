@@ -29,10 +29,22 @@ export interface Look {
 }
 export interface Extra { kind: string; x: number; y: number; z: number; yaw: number; s: number; data?: number[]; }
 
+/** Throws anyone who steps on it to a fixed place. */
+export interface Pad { x: number; y: number; z: number; to: V3; /** Seconds in the air. */ t: number; }
+/** Moving floor: carries whoever stands on it. */
+export interface Belt { x0: number; x1: number; z0: number; z1: number; y: number; vx: number; vz: number; }
+/** A solid that moves on a fixed timetable. `press` slams down and flattens; `cart` runs to and fro and can be ridden. */
+export interface Mover { kind: 'press' | 'cart'; solid: number; axis: 'x' | 'y' | 'z'; travel: number; period: number; phase: number; prims: Prim[]; }
+
 export interface MapDef {
   id: string; name: string; blurb: string; test: boolean;
   bounds: [number, number, number, number]; top: number;
   solids: Solid[]; prims: Prim[]; lamps: Lamp[]; extras: Extra[];
   spawns: Spawn[]; zones: Zone[]; pickups: Pickup[]; look: Look;
+  pads: Pad[]; belts: Belt[]; movers: Mover[];
+  /** Below this height a body is lost. */
+  pit: number;
+  /** Dark map: bots only make things out where the lamps reach, or close by. */
+  dark: boolean;
 }
 export interface GameMap extends MapDef { geom: Geom; nav: Nav; }

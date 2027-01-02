@@ -22,7 +22,10 @@ export function loadMap(id: string): GameMap {
   if (hit) return hit;
   const def = MAPS[id](), b = def.bounds, geom = new Geom(def.solids, b[0], b[1], b[2], b[3]);
   for (const s of def.spawns) { const g = geom.ground(s.x, s.z, s.y + 0.3); if (g > -10) s.y = g; s.yaw = faceOpen(geom, s); }
-  const map: GameMap = { ...def, geom, nav: new Nav(geom, b, def.spawns) };
+  // routes are planned as if moving things were out of the way; bots deal with them when they get there
+  const held = def.movers.map((m) => { const s = def.solids[m.solid], b = s.blocks; s.blocks = 0; return [s, b] as const; });
+  const map: GameMap = { ...def, geom, nav: new Nav(geom, b, def.spawns, def.pads, def.dark ? def.lamps : null) };
+  for (const [s, b] of held) s.blocks = b;
   cache.set(id, map);
   return map;
 }

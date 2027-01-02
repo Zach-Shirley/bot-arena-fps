@@ -1,6 +1,6 @@
 import { Geom, RADIUS, STEP } from './geom.ts';
 import { clamp, wrap, type Rng } from './rng.ts';
-import { WEAPONS, type Weapon, type WeaponId } from './weapons.ts';
+import { DASH, HOOK, WEAPONS, type GearId, type Weapon, type WeaponId } from './weapons.ts';
 
 export const STAND = 1.8, CROUCH = 1.2, SLIDE = 1.0;
 export const EYE_DROP = 0.16;
@@ -15,12 +15,13 @@ export interface Input {
   /** -1..1 along the facing direction and to the right. */
   fwd: number; side: number;
   jump: boolean; crouch: boolean; sprint: boolean;
-  fire: boolean; ads: boolean; reload: boolean; melee: boolean; frag: boolean;
+  fire: boolean; ads: boolean; reload: boolean; melee: boolean; frag: boolean; gear: boolean;
+  /** Bots only: a quick flick of the wrist for the gear, in place of where the gun points. */ gearPitch?: number;
   /** Weapon slot wanted (0 or 1). */
   slot: number;
 }
 export const newInput = (): Input => ({
-  fwd: 0, side: 0, jump: false, crouch: false, sprint: false, fire: false, ads: false, reload: false, melee: false, frag: false, slot: 0,
+  fwd: 0, side: 0, jump: false, crouch: false, sprint: false, fire: false, ads: false, reload: false, melee: false, frag: false, gear: false, slot: 0,
 });
 
 export interface Stats { kills: number; deaths: number; assists: number; damage: number; shots: number; hits: number; heads: number; streak: number; best: number; zone: number; }
@@ -46,6 +47,13 @@ export class Ent {
   slot = 0;
   nextFire = 0; reloadUntil = 0; drawUntil = 0; ads = 0; bloom = 0; burstLeft = 0; shotsInRow = 0; lastShot = -99;
   meleeAt = -99; meleeDone = true; frags = 2; fragAt = -99; fragDone = true;
+  gear: GearId | null = null; gearReady = 0; gearAt = -99;
+  /** Seconds of dash left and its direction; the hook's anchor while it pulls; seconds of a jump pad's throw left. */
+  dashT = 0; dashX = 0; dashZ = 0; hook: { x: number; y: number; z: number; id: number; t: number; d: number; still: number } | null = null; fly = 0;
+  /** Who last shoved this one, so a fall can be credited. */
+  shovedBy = -1; shovedAt = -99;
+  /** Last One Standing: lives left. Weapon ladder: points. */
+  lives = 0; points = 0; outAt = 0;
   input: Input = newInput(); prev: Input = newInput();
   stats: Stats = newStats();
   hurtBy = new Map<number, { dmg: number; t: number }>();
@@ -67,7 +75,7 @@ export class Ent {
   }
 }
 
-export interface MoveSounds { step(e: Ent, loud: number): void; jump(e: Ent): void; land(e: Ent, v: number): void; slide(e: Ent): void; }
+export interface MoveSounds { step(e: Ent, loud: number): void; jump(e: Ent): void; land(e: Ent, v: number): void; slide(e: Ent): void; hook?(e: Ent): void; }
 
 /** Current top ground speed for the entity's stance and weapon. */
 export function topSpeed(e: Ent): number {
@@ -85,6 +93,8 @@ export function stepMove(e: Ent, geom: Geom, dt: number, snd: MoveSounds): void 
   const wl = Math.hypot(wx, wz);
   if (wl > 1) { wx /= wl; wz /= wl; }
   const speed = Math.hypot(e.vx, e.vz);
+
+  if (e.hook && pull(e, geom, dt)) { snd.hook?.(e); return; }
 
   // stance
   e.slideCd -= dt;
@@ -116,7 +126,9 @@ export function stepMove(e: Ent, geom: Geom, dt: number, snd: MoveSounds): void 
   }
 
   // horizontal velocity
-  if (e.sliding) {
+  if (e.dashT > 0) {
+    e.dashT -= dt; const s = e.dashT > 0 ? DASH.speed : 8.2; e.vx = e.dashX * s; e.vz = e.dashZ * s; if (!e.grounded) e.vy = Math.max(e.vy, 0);
+  } else if (e.sliding) {
     const k = Math.max(0, speed - M.slideDrag * dt) / (speed || 1);
     e.vx = e.vx * k + wx * 7 * dt; e.vz = e.vz * k + wz * 7 * dt;
   } else if (e.grounded) {
@@ -127,7 +139,7 @@ export function stepMove(e: Ent, geom: Geom, dt: number, snd: MoveSounds): void 
   } else if (wl > 0.1) {
     // in the air you can steer and top up to running speed, never lose what you carried in
     const top = Math.max(speed, M.run * e.weapon.speed);
-    e.vx += wx * M.airAccel * dt; e.vz += wz * M.airAccel * dt;
+    const air = M.airAccel * (e.fly > 0 ? 0.25 : 1); e.vx += wx * air * dt; e.vz += wz * air * dt;
     const n = Math.hypot(e.vx, e.vz);
     if (n > top) { e.vx *= top / n; e.vz *= top / n; }
   }
@@ -137,10 +149,10 @@ export function stepMove(e: Ent, geom: Geom, dt: number, snd: MoveSounds): void 
 
   // vertical
   const g = geom.ground(e.x, e.z, e.y, e.grounded ? STEP : 0.32);
-  if (e.grounded && e.vy <= 0 && g >= e.y - 0.5) { e.y = g; e.vy = 0; e.airTime = 0; }
+  if (e.grounded && e.vy <= 0 && g >= e.y - 0.5) { e.y = g; e.vy = 0; e.airTime = 0; e.fly = 0; }
   else {
     if (e.grounded) { e.grounded = false; e.vy = Math.min(e.vy, 0); }
-    e.airTime += dt;
+    e.airTime += dt; e.fly = Math.max(0, e.fly - dt);
     e.vy -= M.gravity * dt;
     let ny = e.y + e.vy * dt;
     if (e.vy > 0) {
@@ -161,6 +173,17 @@ export function stepMove(e: Ent, geom: Geom, dt: number, snd: MoveSounds): void 
     const stride = e.sprinting ? 2.5 : 2.05;
     if (e.stepAcc > stride) { e.stepAcc = 0; if (!e.crouched) snd.step(e, e.sprinting ? 1 : e.ads > 0.5 ? 0.45 : 0.7); }
   }
+}
+
+/** One step on the hook's line. Returns false once it has let go. */
+function pull(e: Ent, geom: Geom, dt: number): boolean {
+  const h = e.hook!, dx = h.x - e.x, dy = h.y - (e.y + 1.1), dz = h.z - e.z, d = Math.hypot(dx, dy, dz); h.t += dt;
+  if (d > h.d - 0.04) h.still += dt; else { h.still = 0; h.d = d; }
+  const jump = e.input.jump && !e.prev.jump;
+  if (d < 1.5 || jump || h.t > HOOK.time || h.still > 0.14) { e.hook = null; const k = jump ? 0.85 : 0.5; e.vx *= k; e.vz *= k; e.vy = jump ? Math.max(e.vy * 0.5, 0) + 5.4 : Math.min(6.2, Math.max(e.vy * 0.6, 0) + 3.4); e.grounded = false; e.coyote = 0; return false; }
+  const a = Math.min(1, dt * 11), s = HOOK.pull / d; e.vx += (dx * s - e.vx) * a; e.vy += (dy * s - e.vy) * a; e.vz += (dz * s - e.vz) * a; e.grounded = false; e.sliding = e.sprinting = false; e.airTime += dt; e.dashT = 0;
+  e.x += e.vx * dt; e.z += e.vz * dt; geom.slideOut(e, e.height, 0.32);
+  let y = e.y + e.vy * dt; const g = geom.ground(e.x, e.z, e.y, 0.32), c = geom.ceiling(e.x, e.z, e.y); if (y + e.height > c) y = c - e.height; if (y < g) y = g; e.y = y; return true;
 }
 
 /** Keep two bodies from standing inside each other. */

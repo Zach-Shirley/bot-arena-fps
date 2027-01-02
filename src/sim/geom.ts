@@ -18,6 +18,8 @@ export interface Solid {
   yl: number;
   blocks: number;
   mat: string;
+  /** Moving solids only: how far it may travel from where it was built. */
+  sweepX?: number; sweepZ?: number;
 }
 
 export interface Hit { t: number; solid: Solid | null; nx: number; ny: number; nz: number; }
@@ -43,8 +45,8 @@ export class Geom {
     this.stamp = new Int32Array(solids.length);
     solids.forEach((s, i) => {
       s.id = i;
-      const ex = s.kind === CYL ? s.hx : Math.abs(s.hx * s.cos) + Math.abs(s.hz * s.sin);
-      const ez = s.kind === CYL ? s.hx : Math.abs(s.hx * s.sin) + Math.abs(s.hz * s.cos);
+      const ex = (s.kind === CYL ? s.hx : Math.abs(s.hx * s.cos) + Math.abs(s.hz * s.sin)) + (s.sweepX ?? 0);
+      const ez = (s.kind === CYL ? s.hx : Math.abs(s.hx * s.sin) + Math.abs(s.hz * s.cos)) + (s.sweepZ ?? 0);
       const x0 = this.ci(s.cx - ex - 0.01), x1 = this.ci(s.cx + ex + 0.01);
       const z0 = this.cj(s.cz - ez - 0.01), z1 = this.cj(s.cz + ez + 0.01);
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) this.cells[z * this.nx + x].push(s);

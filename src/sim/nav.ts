@@ -1,7 +1,8 @@
-import { Geom, MOVE, RADIUS, SIGHT, SHOT, STEP } from './geom.ts';
+import type { Lamp, Pad } from './maps/types.ts';
+import { Geom, MOVE, RADIUS, LIGHT, SIGHT, SHOT, STEP } from './geom.ts';
 
 const RES = 0.5, H = 1.82, R = RADIUS + 0.05;
-export const WALK = 0, JUMP = 1, DROP = 2;
+export const WALK = 0, JUMP = 1, DROP = 2, PAD = 3;
 const JUMP_UP = 1.26, DROP_MAX = 6;
 
 /** One stop on a planned route. `link` says how to reach it from the stop before. */
@@ -40,8 +41,8 @@ export class Nav {
   private g: Float32Array; private from: Int32Array; private fromKind: Uint8Array; private seen: Int32Array; private closed: Int32Array;
   private run = 0; private heap: Int32Array; private key: Float32Array; private hn = 0;
 
-  constructor(geom: Geom, bounds: [number, number, number, number], spawns: { x: number; y: number; z: number }[]) {
-    this.geom = geom;
+  constructor(geom: Geom, bounds: [number, number, number, number], spawns: { x: number; y: number; z: number }[], pads: Pad[] = [], lamps: Lamp[] | null = null) {
+    this.geom = geom; this.pads = pads;
     [this.minX, this.minZ] = [bounds[0], bounds[1]];
     this.nx = Math.round((bounds[2] - bounds[0]) / RES); this.nz = Math.round((bounds[3] - bounds[1]) / RES);
     this.col = new Int32Array(this.nx * this.nz).fill(-1);
@@ -52,6 +53,14 @@ export class Nav {
     this.heap = new Int32Array(n * 9 + 16); this.key = new Float32Array(n * 9 + 16);
     this.findMain(spawns);
     this.makeTactics();
+    if (lamps) this.makeLight(lamps);
+  }
+  private pads: Pad[];
+  /** Dark maps only: how well lit each tactical point is, 0 to 1. */
+  light: Float32Array | null = null;
+  private makeLight(lamps: Lamp[]): void {
+    const L = (this.light = new Float32Array(this.tn));
+    for (let a = 0; a < this.tn; a++) { let s = 0; const x = this.tx[a], y = this.ty[a] + 1.2, z = this.tz[a]; for (const l of lamps) { const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 220) continue; let k = 1; if (l.dir) { const d = Math.sqrt(d2), q = -(dx * l.dir[0] + dy * l.dir[1] + dz * l.dir[2]) / d; k = q > Math.cos(l.cone! * 1.1) ? 1 : 0; } if (k && this.geom.clear(x, y, z, l.x, l.y, l.z, LIGHT)) s += (l.power * Math.max(...l.color)) / (d2 + 0.5); } L[a] = Math.min(1, s / 1.1); }
   }
 
   private makeNodes(): void {
@@ -114,6 +123,9 @@ export class Nav {
         if (near && !walked) sides++;
       }
       this.tight[a] = sides;
+      // whoever stands on a pad is thrown, so flying is the only way on from there
+      const pad = this.pads.find((p) => Math.abs(p.y - y) < 0.4 && Math.hypot(p.x - x, p.z - z) < 0.75);
+      if (pad) { let b = -1, bd = 1.2; for (let q = 0; q < n; q++) { const d = Math.hypot(this.px[q] - pad.to[0], this.pz[q] - pad.to[2], this.py[q] - pad.to[1]); if (d < bd) { bd = d; b = q; } } if (b < 0) throw new Error(`pad at ${pad.x}, ${pad.z} lands nowhere`); out.length = 0; out.push({ to: b, c: pad.t * 4.5, k: PAD }); }
       L.push(out);
     }
     let m = 0; for (const o of L) m += o.length;

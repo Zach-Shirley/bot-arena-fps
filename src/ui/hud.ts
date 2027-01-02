@@ -1,8 +1,8 @@
 /** Everything drawn over the view while playing. Elements are made once and updated in place. */
 import * as THREE from 'three';
 import type { Ent } from '../sim/player.ts';
-import { PRIMARIES, WEAPONS } from '../sim/weapons.ts';
-import { ZONE_TIME, type Ev, type World } from '../sim/world.ts';
+import { PRIMARIES, WEAPONS, type WeaponId } from '../sim/weapons.ts';
+import { ZONE_TIME, type Cause, type Ev, type World } from '../sim/world.ts';
 import type { Settings } from '../settings.ts';
 import { STEPS, type Warmup } from '../warmup.ts';
 
@@ -11,6 +11,8 @@ const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textCont
 const show = (e: HTMLElement, on: boolean) => { e.classList.toggle('hide', !on); };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const CAUSE: Partial<Record<Cause, string>> = { frag: 'Grenade', melee: 'Knife', press: 'Press', fall: 'Fall', cannon: 'Air Cannon' };
+const cause = (c: Cause) => CAUSE[c] ?? WEAPONS[c as WeaponId].name;
 interface Num { e: HTMLElement; p: THREE.Vector3; t: number; id: number; n: number; }
 
 export class Hud {
@@ -51,9 +53,9 @@ export class Hud {
   hurt(x: number, z: number, amount: number): void { this.pulse = Math.min(1, this.pulse + amount / 55); if (this.hurts.length > 5) this.hurts.shift()!.e.remove(); this.hurts.push({ e: el('', this.dirs, '', 'i'), x, z, t: 1.1 }); }
   private by = '';
   kill(w: World, ev: Ev, me: number): void {
-    if (ev.other === me) { const k = w.ents[ev.id], wn = ev.weapon === 'frag' ? 'Grenade' : ev.weapon === 'melee' ? 'Knife' : WEAPONS[ev.weapon!].name; this.by = `${wn}, ${k.alive ? `they had ${Math.ceil(k.hp)} health left` : 'also destroyed'}. `; }
-    const a = w.ents[ev.id], b = w.ents[ev.other!], cls = (e: Ent) => (w.mode.teams ? (e.team === w.ents[me].team ? 'us' : 'them') : ''), wn = ev.weapon === 'frag' ? 'Grenade' : ev.weapon === 'melee' ? 'Knife' : WEAPONS[ev.weapon!].name;
-    const d = el(a.id === me || b.id === me ? 'mine' : '', this.feed, a === b ? `<span class="${cls(b)}">${esc(b.name)}</span><em>own grenade</em>` : `<span class="${cls(a)}">${esc(a.name)}</span><em>${wn}${ev.head ? ', headshot' : ''}</em><span class="${cls(b)}">${esc(b.name)}</span>`); while (this.feed.children.length > 5) this.feed.firstChild!.remove(); setTimeout(() => d.remove(), 5000);
+    if (ev.other === me) { const k = w.ents[ev.id], wn = cause(ev.weapon!); this.by = `${wn}, ${k.alive ? `they had ${Math.ceil(k.hp)} health left` : 'also destroyed'}. `; }
+    const a = w.ents[ev.id], b = w.ents[ev.other!], cls = (e: Ent) => (w.mode.teams ? (e.team === w.ents[me].team ? 'us' : 'them') : ''), wn = cause(ev.weapon!);
+    const d = el(a.id === me || b.id === me ? 'mine' : '', this.feed, a === b ? `<span class="${cls(b)}">${esc(b.name)}</span><em>${ev.weapon === 'fall' ? 'fell' : ev.weapon === 'press' ? 'pressed flat' : 'own grenade'}</em>` : `<span class="${cls(a)}">${esc(a.name)}</span><em>${wn}${ev.head ? ', headshot' : ''}</em><span class="${cls(b)}">${esc(b.name)}</span>`); while (this.feed.children.length > 5) this.feed.firstChild!.remove(); setTimeout(() => d.remove(), 5000);
   }
   noteShot(id: number, t: number): void { this.fired.set(id, t); }
   scores(w: World, me: number, final = false): string {

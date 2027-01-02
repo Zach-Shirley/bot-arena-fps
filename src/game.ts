@@ -185,7 +185,7 @@ export class Game {
   }
   private finish(): void { this.state = 'end'; this.ctl.release(); this.touch.show(false); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
   /** "Match me": every kill makes the bots a little better, every death a little worse. */
-  private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.s = skillAt(b.level); this.s.matched = b.level; } save(this.s); }
+  private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.retune(skillAt(b.level)); this.s.matched = b.level; } save(this.s); }
 
   private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(2.3, 1.1, 0.4); private cold = new THREE.Color(0.45, 1.1, 1.6);
   private event(v: Ev, me: Ent | null): void {
