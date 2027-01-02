@@ -28,6 +28,7 @@ export const MATS: Record<string, Mat> = {
   dye: m([0.1, 0.2, 0.4], 'plain', 1, 0.07, 0, 0, { tint: true }), pigment: m([0.5, 0.4, 0.1], 'powder', 0.8, 1, 0, 0.8, { tint: true }), tilework: m([0.2, 0.3, 0.5], 'zellige', 0.6, 0.28, 0, 0.8, { tint: true }),
   // the later arenas
   rock: m([0.17, 0.15, 0.14], 'stucco', 3.2, 0.95, 0, 3.2), gravel: m([0.13, 0.11, 0.095], 'cobble', 1.5, 0.96, 0, 2.2), crystal: m([0.1, 0.8, 0.75], 'plain', 1, 0.3, 0, 0, { glow: [0.25, 3.2, 2.8] }), belt: m([0.045, 0.047, 0.05], 'tread', 0.8, 0.8, 0.1, 1.6),
+  boxcar: m([0.3, 0.13, 0.08], 'freight', 1.2, 0.58, 0.15, 1.8, { tint: true }), girder: m([0.3, 0.05, 0.035], 'enamel', 2, 0.5, 0.15, 0.4, { tint: true }), handrail: m([0.5, 0.33, 0.04], 'enamel', 1, 0.5, 0.15, 0.4),
   // test maps
   grid: m([0.3, 0.3, 0.32], 'grid', 2, 0.9, 0, 0), gridwall: m([0.32, 0.36, 0.42], 'grid', 2, 0.9, 0, 0), gridbox: m([0.5, 0.17, 0.13], 'grid', 1, 0.8, 0, 0),
   clip: m([0, 0, 0], 'plain', 1, 1),

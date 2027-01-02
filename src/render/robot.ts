@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Geom } from '../sim/geom.ts';
 import type { Ent } from '../sim/player.ts';
 import { wrap } from '../sim/rng.ts';
+import type { HabitId } from '../sim/bot/habits.ts';
 import type { WeaponId } from '../sim/weapons.ts';
 import { coarse, gun, paint, weld } from './guns.ts';
 import { probeMaterial, type Probes, flashInto } from './mapmesh.ts';
@@ -53,6 +54,20 @@ function bend(a: THREE.Vector3, b: THREE.Vector3, la: number, lb: number, pole: 
   const d = Math.min(la + lb - 0.002, Math.max(0.05, a.distanceTo(b))), x = (la * la - lb * lb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, la * la - x * x));
   C.subVectors(b, a).normalize(); D.copy(pole).addScaledVector(C, -pole.dot(C)).normalize(); out.copy(a).addScaledVector(C, x).addScaledVector(D, h);
 }
+/** The same cloth seen from inside. */
+function lining(g: THREE.BufferGeometry): THREE.BufferGeometry { const o = g.clone(), i = o.index!, n = o.attributes.normal; for (let k = 0; k < i.count; k += 3) { const a = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, a); } for (let k = 0; k < n.count; k++) n.setXYZ(k, -n.getX(k), -n.getY(k), -n.getZ(k)); return paint(o, [0.02, 0.022, 0.035]); }
+/** Extra parts that make each rival easy to tell apart from far away. Built on the head and the back, so they break off with them. */
+function outfit(id: HabitId): { head: THREE.BufferGeometry[]; torso: THREE.BufferGeometry[]; glow: THREE.BufferGeometry[] } {
+  const head: THREE.BufferGeometry[] = [], torso: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [], BONE: RGB = [0.75, 0.68, 0.52], BRASS: RGB = [0.5, 0.32, 0.08];
+  const cone = (r0: number, r1: number, l: number, c: RGB, x: number, y: number, z: number, rx: number, rz = 0) => { const g = new THREE.CylinderGeometry(r1, r0, l, 10); g.translate(0, l / 2, 0); g.rotateX(rx); g.rotateZ(rz); g.translate(x, y, z); return paint(g, c); };
+  if (id === 'tusk') { for (const s of [-1, 1]) { head.push(cone(0.034, 0.02, 0.17, BONE, s * 0.075, 0.0, -0.1, -1.9, s * -0.3), cone(0.021, 0.002, 0.15, BONE, s * 0.118, 0.045, -0.255, -0.5, s * 0.1)); torso.push(rb(s * 0.25, 0.45, 0, 0.2, 0.16, 0.3, 0.06, SHELL), rb(s * 0.25, 0.54, 0, 0.12, 0.05, 0.22, 0.02, PALE)); } }
+  else if (id === 'longshot') { head.push(cone(0.06, 0.04, 0.16, STEEL, 0.03, 0.09, -0.08, -Math.PI / 2), cone(0.01, 0.004, 0.42, STEEL, -0.09, 0.12, 0.06, 0.15), rb(0, 0.22, -0.02, 0.24, 0.03, 0.34, 0.014, SHELL)); torso.push(cone(0.05, 0.05, 0.62, STEEL, 0.13, 0.12, 0.23, 0, 0.5)); const e = new THREE.SphereGeometry(0.034, 10, 8); e.translate(0.03, 0.09, -0.235); glow.push(e); }
+  else if (id === 'magnet') { const g = new THREE.TorusGeometry(0.2, 0.055, 8, 16, Math.PI); g.translate(0, 0.52, 0.26); torso.push(paint(g, SHELL)); for (const s of [-1, 1]) { torso.push(rb(s * 0.2, 0.46, 0.26, 0.11, 0.13, 0.11, 0.02, SHELL), rb(s * 0.2, 0.37, 0.26, 0.112, 0.08, 0.112, 0.01, [0.7, 0.7, 0.72])); } head.push(rb(0, 0.2, 0, 0.1, 0.06, 0.24, 0.02, SHELL)); }
+  else if (id === 'bellows') { for (const s of [-1, 1]) { torso.push(cap(0.12, 0.6, 0.085, 0.085, SHELL, s * 0.11, 0.25), cone(0.05, 0.1, 0.13, BRASS, s * 0.11, 0.1, 0.26, 2.6)); for (let i = 0; i < 3; i++) torso.push(drum(s * 0.11, 0.25 + i * 0.1, 0.25, 0.04, 0.19, JOINT)); } head.push(cone(0.1, 0.13, 0.05, BRASS, 0, 0.17, 0, 0), ball(0, 0.215, 0, 0.075, BRASS, 0.6)); }
+  else if (id === 'hush') { const h = new THREE.SphereGeometry(0.2, 14, 8, 0.7, Math.PI * 2 - 1.4, 0, 2.1); h.rotateY(-Math.PI / 2); h.scale(0.9, 1.25, 1.05); h.translate(0, 0.07, 0.02); head.push(paint(h, [0.045, 0.05, 0.075]), lining(h)); const c = new THREE.CylinderGeometry(0.2, 0.34, 0.62, 12, 1, true, -1.5, 3); c.translate(0, 0.2, 0.04); torso.push(paint(c, [0.045, 0.05, 0.075]), lining(c)); }
+  else { head.push(cone(0.19, 0.17, 0.03, [0.9, 0.55, 0.06], 0, 0.15, -0.02, 0), ball(0, 0.17, 0, 0.135, [0.9, 0.55, 0.06], 0.85), rb(0, 0.27, 0, 0.04, 0.05, 0.2, 0.015, [0.9, 0.55, 0.06])); for (const s of [-1, 1]) torso.push(rb(s * 0.25, 0.47, 0, 0.17, 0.09, 0.27, 0.035, [0.9, 0.55, 0.06]), rb(s * 0.1, 0.33, -0.15, 0.05, 0.3, 0.03, 0.01, [0.9, 0.55, 0.06])); }
+  return { head, torso, glow };
+}
 interface Piece { o: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; r: number; rest: boolean; }
 
 export class Robot {
@@ -67,7 +82,7 @@ export class Robot {
     this.mat = probeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, envMapIntensity: 0.9 }, this.cube);
     const inner = this.mat.onBeforeCompile; this.tint.value.set(color);
     this.mat.onBeforeCompile = (s, r) => { inner.call(this.mat, s, r); s.uniforms.uTint = this.tint; s.uniforms.uFlash = this.flash; s.uniforms.uFar = Robot.far;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uFlash; uniform float uFar;').replace('#include <color_fragment>', 'diffuseColor.rgb = min(vColor.r,min(vColor.g,vColor.b))>.9 ? uTint : vColor.rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.,.45,.3)*uFlash + uTint*pow(1.-abs(dot(normalize(vViewPosition), normal)), 3.)*.35;\n float away = smoothstep(7., 24., length(vViewPosition))*uFar; totalEmissiveRadiance += uTint*away*(.35 + 1.6*pow(1.-abs(dot(normalize(vViewPosition), normal)), 1.5));'); };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uFlash; uniform float uFar;').replace('#include <color_fragment>', 'diffuseColor.rgb = min(vColor.r,min(vColor.g,vColor.b))>.9 ? uTint : vColor.rgb;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.,.45,.3)*uFlash + uTint*pow(1.-abs(dot(normalize(vViewPosition), normal)), 2.4)*.7;\n float away = smoothstep(4., 20., length(vViewPosition))*uFar; totalEmissiveRadiance += uTint*away*(.35 + 1.6*pow(1.-abs(dot(normalize(vViewPosition), normal)), 1.5));'); };
     this.mat.customProgramCacheKey = () => 'robot';
     this.gunMat = probeMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.6 }, this.cube); this.glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(eye).multiplyScalar(5) });
     const add = (n: string, k: string) => { const m = new THREE.Mesh(g[k], this.mat); this.p[n] = m; this.kind[n] = k; this.root.add(m); return m; };
@@ -77,6 +92,11 @@ export class Robot {
     this.root.traverse((o) => { o.frustumCulled = false; });
   }
   setColor(c: number, eye: number): void { this.tint.value.set(c); this.glow.color.set(eye).multiplyScalar(5); }
+  private extra: THREE.Mesh[] = []; private rival: HabitId | null = null;
+  setRival(id: HabitId | null): void {
+    if (id === this.rival) return; this.rival = id; for (const m of this.extra) { m.removeFromParent(); m.geometry.dispose(); } this.extra = []; if (!id) return; const o = outfit(id), side = this.mat;
+    for (const [on, parts, mat] of [['head', o.head, side], ['torso', o.torso, side], ['head', o.glow, this.glow]] as const) if (parts.length) { const g = mat === this.glow ? parts[0] : weld([...parts]), m = new THREE.Mesh(g, mat); m.frustumCulled = false; this.p[on].add(m); this.extra.push(m); }
+  }
   hurt(): void { this.flash.value = 0.5; }
   shot(): void { this.kick = 1; }
   private far = false; private kind: Record<string, string> = {};

@@ -23,7 +23,7 @@ export function deepMine(): MapDef {
   // rock in long merged blocks so walls stay whole
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { if (!rock(i, j) || (i && rock(i - 1, j))) continue; let e = i; while (e < NX && rock(e, j)) e++; b.span('rock', X(i), X(e), 0, TOP, Z(j), Z(j + 1)); }
   // ceiling, left open over the middle where daylight falls in
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (!rock(i, j) && !(i >= 9 && i <= 10 && j >= 6 && j <= 7)) b.quad('rock', [X(i), TOP - r.next() * 0.25, Z(j)], [C, 0, 0], [0, 0, C], { lm: 0.6 });
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (!rock(i, j) && !(i >= 9 && i <= 10 && j >= 6 && j <= 7)) b.quad('rock', [X(i), TOP - 0.02 - r.next() * 0, Z(j)], [C, 0, 0], [0, 0, C], { lm: 0.6 });
   b.span('rock', X(9) - 0.5, X(9), TOP - 0.3, 9, Z(6), Z(8), { ghost: true, lm: 0.5 }); b.span('rock', X(11), X(11) + 0.5, TOP - 0.3, 9, Z(6), Z(8), { ghost: true, lm: 0.5 }); b.span('rock', X(9), X(11), TOP - 0.3, 9, Z(6) - 0.5, Z(6), { ghost: true, lm: 0.5 }); b.span('rock', X(9), X(11), TOP - 0.3, 9, Z(8), Z(8) + 0.5, { ghost: true, lm: 0.5 });
   b.lamp(0, 8.2, 0, DAY, 150, 0.8, [0, -1, 0], 0.42);
   b.twice(() => {

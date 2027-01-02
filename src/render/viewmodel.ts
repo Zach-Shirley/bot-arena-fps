@@ -40,6 +40,8 @@ export class ViewModel {
   /** World position of the muzzle as seen by the main camera, for tracers. */
   muzzle(cam: THREE.PerspectiveCamera, out: THREE.Vector3): THREE.Vector3 { if (!this.weapon) return out.copy(cam.position); this.rig.updateMatrixWorld(true); this.hold.localToWorld(out.copy(gun(this.weapon).muzzle)); const v = out.clone().applyQuaternion(this.camera.quaternion.clone().invert()); const k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360); v.x *= k; v.y *= k; return out.copy(v.applyQuaternion(cam.quaternion)).add(cam.position); }
 
+  /** About where the left wrist is, for the near end of the hook's line. */
+  leftHand(cam: THREE.PerspectiveCamera, out: THREE.Vector3): void { out.set(-0.22, -0.2, -0.55).applyQuaternion(cam.quaternion).add(cam.position); }
   update(e: Ent, eye: THREE.Vector3, q: THREE.Quaternion, dt: number, time: number, probes: Probes, aspect: number): boolean {
     const w = e.weapon, id = w.id; this.camera.quaternion.copy(q); this.rig.quaternion.copy(q); this.camera.aspect = aspect; this.camera.updateProjectionMatrix();
     this.cube.value.set(probes.at(eye.x, eye.y - 0.2, eye.z)); const c = this.cube.value; for (let i = 0; i < 18; i++) c[i] = c[i] * 0.9 + 0.035;

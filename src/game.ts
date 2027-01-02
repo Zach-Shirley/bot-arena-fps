@@ -1,15 +1,18 @@
 /** Ties the simulation to the screen, the speakers and the player. */
 import * as THREE from 'three';
 import { Sound } from './audio/sound.ts';
+import { CHAPTERS, loadProgress, record, saveProgress, table, won, type Grade } from './campaign.ts';
 import { Controls } from './input.ts';
 import { Stage } from './render/stage.ts';
 import { save, type Settings } from './settings.ts';
 import { Brain, Dummy, pickWeapon } from './sim/bot/brain.ts';
+import { RIVALS, type HabitId } from './sim/bot/habits.ts';
 import { LEVEL_NAMES, skillAt } from './sim/bot/skill.ts';
 import { loadMap } from './sim/maps/index.ts';
 import { EYE_DROP, type Ent } from './sim/player.ts';
 import { Rng, clamp, wrap } from './sim/rng.ts';
-import { PRIMARIES, WEAPONS, type WeaponId } from './sim/weapons.ts';
+import { PRESS, pressClock } from './sim/movers.ts';
+import { GEAR, PRIMARIES, WEAPONS, type WeaponId } from './sim/weapons.ts';
 import { DT, MODES, World, type Ev, type Mode, type ModeId } from './sim/world.ts';
 import { Touch } from './touch.ts';
 import { Warmup } from './warmup.ts';
@@ -27,12 +30,14 @@ const fonts = (): Promise<unknown> => Promise.race([Promise.all(['500 16px Barlo
 
 export class Game {
   s: Settings; stage: Stage; sound = new Sound(); ctl: Controls; touch: Touch; hud: Hud; ui: Screens; world!: World; state: State = 'load';
+  /** Campaign progress, and the match being played if it is one of its ten. */
+  prog = loadProgress(); chapter: number | null = null; private grade: Grade = 1;
   private acc = 0; private last = 0; private me = 0; private camAt = { x: 0, y: 3, z: 0, t: -1, yaw: 0, pitch: 0 }; private lookAt = new THREE.Vector3(); private eyeY = 0; private roll = 0; private dip = 0; private fovK = 0; private rng = new Rng((Math.random() * 1e9) | 0); private deadYaw = 0; private deadPitch = 0; private lastHit = 0; private streakT = -9; private streakN = 0; private lost = false; private busy = false; private holdFire = false;
   constructor(canvas: HTMLCanvasElement, root: HTMLElement, s: Settings) {
-    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.touch = new Touch(root); this.hud = new Hud(root); this.ui = new Screens(root, s); this.ui.touch = this.touch.on;
+    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.touch = new Touch(root); this.hud = new Hud(root); this.ui = new Screens(root, s); this.ui.prog = this.prog; this.ui.touch = this.touch.on;
     this.stage.setQuality(s.quality); this.ui.gpu = this.stage.gpu(); this.stage.vm.bobScale = s.bob; let q = s.quality; let look = s.enemy;
-    this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; this.still(); if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy) void this.attract(); };
-    this.ui.onPlay = () => void this.play(); this.ui.onWarm = () => void this.play(true); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
+    this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; this.still(); if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy && this.ui.page === 'quick') void this.attract(); };
+    this.ui.onPlay = () => { this.chapter = null; void this.play(); }; this.ui.onChapter = (i) => { this.chapter = i; void this.play(); }; this.ui.onWarm = () => void this.play(true); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();
     this.ctl.onLook = (dx, dy) => { const e = this.world?.ents[this.me]; if (this.state !== 'play' || !e || !e.alive) return; const k = s.sens * 0.022 * (Math.PI / 180) * (e.ads > 0.4 ? s.adsSens / (e.weapon.zoom ** 0.85) : 1); e.look(-dx * k, -dy * k * (s.invert ? -1 : 1)); };
     this.touch.onMode = () => { this.ui.touch = this.touch.on; };
     this.touch.onPause = () => this.pause(); this.hud.onPick = (i) => this.pick(`Digit${i + 1}`);
@@ -59,26 +64,29 @@ export class Game {
   /** Bots fight behind the menu so there is something to watch. */
   private async attract(): Promise<void> {
     this.busy = true; try {
-      const map = loadMap(this.s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); }
+      const map = loadMap(this.ui.demo); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); }
       const w = new World(map, { ...MODES.tdm, limit: 1e9, time: 1e9 }, this.rng.int(1e9)), names = this.names(8); for (let i = 0; i < 8; i++) w.add(names[i], i % 2, new Brain(5, this.rng.int(1e9)), 5, pickWeapon(this.rng)); w.start(); this.me = -1; this.world = w; this.paint(); this.camAt.t = -99; for (let i = 0; i < 240; i++) w.update();
       this.sound.setRoom(map.look.sound); this.state = 'menu'; this.hud.root.classList.add('hide'); this.ui.loading(null); this.ui.showMenu();
-    } finally { this.busy = false; } if (this.world.map.id !== this.s.map && MODES[this.s.mode as ModeId]) void this.attract();
+    } finally { this.busy = false; } if (this.ui.page === 'quick' && this.world.map.id !== this.s.map && MODES[this.s.mode as ModeId]) void this.attract();
   }
   private names(n: number): string[] { const a = [...NAMES], o: string[] = []; while (o.length < n) o.push(a.splice(this.rng.int(a.length), 1)[0]); return o; }
-  private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => (e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]))); }
+  private paint(): void { const w = this.world, mine = this.me < 0 ? 0 : w.ents[this.me].team, E = ENEMY[this.s.enemy], eye = EYES[this.s.enemy]; this.stage.cast(w.ents.map((e, i) => { const b = w.brains[i], r = b instanceof Brain && b.rival ? RIVALS[b.rival] : null; return r ? [r.color, r.eye, r.id] : e.team === mine ? [FRIEND[i % 4], 0x9ff0ff] : [E[i % 6], eye]; })); }
 
   /** The warm-up in progress, if this is one. */
   warm: Warmup | null = null;
   private endWarm(): void { this.state = 'end'; this.warm = null; this.ui.onSkip = null; this.hud.teach(null, this.s.keys, keyLabel, false); this.leaveScreen(); this.touch.show(false); this.hud.root.classList.add('hide'); this.ui.ready(); }
   private async play(warm = false): Promise<void> {
     if (this.busy) return; this.busy = true; this.sound.start(); this.volume(); const wide = this.enter(); try {
-      const s = this.s, map = loadMap(s.map); if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
+      const s = this.s, part = warm || this.chapter === null ? null : CHAPTERS[this.chapter], map = loadMap(part ? part.map : warm ? 'steelworks' : s.map); this.grade = this.prog.grade; if (this.stage.map !== map) { this.ui.loading(0.12); await this.stage.load(map, this.step); this.ui.loading(null); } else this.stage.fx.clear();
       await wide; this.refused = 0; const ok = await this.grab(); // before the clock starts, so nobody is shot while the browser makes up its mind
-      const mode: Mode = warm ? { ...MODES.practice, name: 'Warm-up', blurb: 'These robots never shoot. No clock.', size: 4 } : MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
+      const deal = part ? table(part, this.grade, this.prog.losses[part.id]) : null;
+      const mode: Mode = warm ? { ...MODES.practice, name: 'Warm-up', blurb: 'These robots never shoot. No clock.', size: 4 } : deal ? deal.mode : MODES[s.mode as ModeId], w = new World(map, mode, this.rng.int(1e9)), names = this.names(mode.size - 1), lv = s.level || s.matched; this.me = 0;
       const me = w.add('You', mode.teams ? 0 : 10, null, 0, warm ? 'rifle' : (s.weapon as WeaponId)); me.isBot = false;
-      for (let i = 1; i < mode.size; i++) w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng));
-      w.start(mode.id === 'practice' ? 0 : 3); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown && !warm, this.touch.on); this.warm = warm ? new Warmup(w, me) : null; if (this.warm) this.warm.onTick = () => this.sound.play('pickup', 0.4); this.ui.onSkip = warm ? () => this.endWarm() : null; this.hud.teach(this.warm, s.keys, keyLabel, this.touch.on); if (!s.shown && !warm) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
-      if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
+      me.gear = warm ? null : this.prog.gear;
+      const guests: (HabitId | null)[] = []; if (!deal && s.rivals && !warm && mode.id !== 'practice') { const all = (Object.keys(RIVALS) as HabitId[]).filter((h) => h !== 'foreman'); for (let i = 1; i < mode.size; i++) guests[i] = (!mode.teams || i % 2) && guests.filter(Boolean).length < 2 ? all.splice(this.rng.int(all.length), 1)[0] : null; }
+      for (let i = 1; i < mode.size; i++) { const seat = deal?.seats[i - 1], h = seat ? seat.habit : guests[i] ?? null, r = h ? RIVALS[h] : null; if (seat || r) { const l = seat?.level ?? lv; w.add(r?.name ?? names[i - 1], seat?.team ?? (mode.teams ? i % 2 : 10 + i), new Brain(l, this.rng.int(1e9), { habit: h }), l, r?.weapon ?? pickWeapon(this.rng)); continue; } w.add(names[i - 1], mode.teams ? i % 2 : mode.id === 'practice' ? 11 : 10 + i, mode.id === 'practice' ? new Dummy(this.rng.int(1e9)) : new Brain(lv, this.rng.int(1e9)), lv, pickWeapon(this.rng)); }
+      w.start(mode.id === 'practice' ? 0 : part ? 4 : 3); me.lives += deal?.extra ?? 0; this.hud.foes(part ? part.rivals.map((h) => RIVALS[h]) : [], part?.goal); this.world = w; this.reloads = []; this.paint(); this.hud.reset(); this.hud.keys(s.keys, keyLabel, !s.shown && !warm, this.touch.on); this.warm = warm ? new Warmup(w, me) : null; if (this.warm) this.warm.onTick = () => this.sound.play('pickup', 0.4); this.ui.onSkip = warm ? () => this.endWarm() : null; this.hud.teach(this.warm, s.keys, keyLabel, this.touch.on); if (!s.shown && !warm) { s.shown = true; save(s); } this.sound.setRoom(map.look.sound); this.ui.hideAll(); this.hud.root.classList.remove('hide'); this.acc = 0; this.last = performance.now(); this.eyeY = me.eyeY; this.streakN = 0; this.holdFire = true; this.state = 'play'; this.touch.show(this.touch.on); this.sound.pause(false);
+      if (part) this.hud.message(part.goal, me.gear ? `${GEAR[me.gear].name}: ${this.touch.on ? 'the button with its name' : keyLabel(s.keys.gear)}` : '', 6.5); else if (mode.id === 'lms') this.hud.message('Four lives each', 'Last one left wins', 3.5); else if (mode.id === 'ladder') this.hud.message('Two kills for the next gun', 'A knife kill knocks someone back one', 4); else if (mode.id === 'ffa') this.hud.message('Everyone is an enemy', '', 3.2); else if (mode.id === 'koth') this.hud.message('Hold the marked zone', 'It moves every 45 seconds', 3.5); else if (mode.teams) this.hud.message('Blue robots are on your side', '', 3.2);
       if (!ok) { this.pause(true); this.noMouse('Click to start', 'The browser needs one more click before the game can use the mouse.', 'Start'); }
     } finally { this.busy = false; } this.upright();
   }
@@ -127,7 +135,7 @@ export class Game {
   private drive(e: Ent): void {
     const c = this.ctl, i = e.input, s = this.s; i.fwd = (c.held('forward') ? 1 : 0) - (c.held('back') ? 1 : 0); i.side = (c.held('right') ? 1 : 0) - (c.held('left') ? 1 : 0); i.jump = c.held('jump') || c.hit('jump'); const sh = c.held('sprint');
     i.crouch = c.held('slide') || c.hit('slide') || (s.autoSprint && sh); if (this.holdFire && !c.mouse[0]) this.holdFire = false; i.fire = !this.holdFire && (c.mouse[0] || c.hit('m0')); i.ads = s.toggleAds ? c.adsOn : c.mouse[2]; i.sprint = (s.autoSprint || sh) && i.fwd > 0 && !i.crouch;
-    i.reload = c.hit('reload'); i.melee = c.hit('melee'); i.frag = c.hit('frag'); if (e.alive) { if (c.hit('swap') || c.wheel !== 0) i.slot = 1 - e.slot; if (c.down.has('Digit1')) i.slot = 0; if (c.down.has('Digit2')) i.slot = 1; } if (!e.alive) c.adsOn = false; c.endTick(); if (this.touch.on) this.thumbs(e);
+    i.reload = c.hit('reload'); i.melee = c.hit('melee'); i.frag = c.hit('frag'); i.gear = c.hit('gear'); if (e.alive) { if (c.hit('swap') || c.wheel !== 0) i.slot = 1 - e.slot; if (c.down.has('Digit1')) i.slot = 0; if (c.down.has('Digit2')) i.slot = 1; } if (!e.alive) c.adsOn = false; c.endTick(); if (this.touch.on) this.thumbs(e);
   }
   /** Adds what the thumbs are doing to this step's input. A keyboard joined to a tablet keeps working. */
   private thumbs(e: Ent): void {
@@ -135,7 +143,7 @@ export class Game {
     if (t.tap('jump')) { t.low = false; t.slideTill = 0; } else if (t.tap('crouch')) { if (Math.hypot(e.vx, e.vz) > 6 && e.grounded) { t.slideTill = now + 0.9; t.low = false; } else t.low = !t.low; }
     if (t.tap('aim')) t.ads = !t.ads; if (this.holdFire && !t.fire) this.holdFire = false;
     i.jump ||= t.jump || t.tap('jump'); i.crouch ||= t.low || now < t.slideTill; i.fire ||= t.fire && !this.holdFire; i.ads ||= t.ads; i.sprint = Math.hypot(t.x, t.y) > 0.95 && t.y > 0.5 && !i.crouch && !i.ads;
-    i.reload ||= t.tap('reload'); i.frag ||= t.tap('frag'); i.melee ||= t.tap('melee'); if (e.alive && t.tap('swap')) i.slot = 1 - e.slot; t.endTick(); this.assist(e);
+    i.reload ||= t.tap('reload'); i.frag ||= t.tap('frag'); i.melee ||= t.tap('melee'); i.gear ||= t.tap('gear'); t.gear(e.gear ? GEAR[e.gear].name : null, e.gear ? clamp(1 - (e.gearReady - now) / GEAR[e.gear].wait, 0, 1) : 0); if (e.alive && t.tap('swap')) i.slot = 1 - e.slot; t.endTick(); this.assist(e);
   }
   /** Gentle help for thumbs: looking slows near an enemy in plain view, and the view leans slightly toward it. Never through cover, never on its own. */
   private assist(e: Ent): void {
@@ -154,7 +162,7 @@ export class Game {
   /** Advance by dt seconds and draw. Tests pass show = false to update everything without drawing. */
   tick(dt: number, show = true): void {
     const w = this.world, me = this.me >= 0 ? w.ents[this.me] : null; if (this.state === 'play' || this.state === 'menu') {
-      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); this.warm?.update(DT); for (const e of w.events) this.event(e, me); this.reloadSounds(w, me); if (this.warm?.done) { this.endWarm(); return; } if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
+      this.acc += dt; let n = 0; while (this.acc >= DT && n++ < 7) { this.acc -= DT; if (me && !this.auto) this.drive(me); w.update(); this.warm?.update(DT); for (const e of w.events) this.event(e, me); this.reloadSounds(w, me); this.machines(w, me); if (this.warm?.done) { this.endWarm(); return; } if (w.over && this.state === 'play') { this.finish(); break; } } if (n >= 7) this.acc = 0;
     }
     const a = this.state === 'end' ? 1 : clamp(this.acc / DT, 0, 1), cam = this.stage.camera; let gun = false, W = this.stage.w, H = this.stage.h;
     if (me) gun = this.playerCam(me, a, dt, w); else this.showCam(w, dt);
@@ -169,7 +177,7 @@ export class Game {
     const cam = this.stage.camera, base = 2 * Math.atan(Math.tan((this.s.fov * Math.PI) / 360) / (16 / 9)); let yaw = e.yaw + e.rYaw, pitch = clamp(e.pitch + e.rPitch, -1.55, 1.55);
     if (e.alive) {
       const x = e.lx + (e.x - e.lx) * a, z = e.lz + (e.z - e.lz) * a, y = e.ly + (e.y - e.ly) * a + e.lh + (e.height - e.lh) * a - EYE_DROP; this.eyeY = Math.abs(y - this.eyeY) > 0.9 ? y : this.eyeY + (y - this.eyeY) * (1 - Math.exp(-dt * (e.grounded ? 24 : 60)));
-      this.dip *= Math.exp(-dt * 9); const zoom = 1 + (e.weapon.zoom - 1) * e.ads * e.ads * (3 - 2 * e.ads); this.fovK += ((e.sprinting ? 0.045 : 0) + (e.sliding ? 0.07 : 0) - this.fovK) * (1 - Math.exp(-dt * 9)); cam.fov = ((2 * Math.atan((Math.tan(base / 2) * (1 + this.fovK)) / zoom)) * 180) / Math.PI;
+      this.dip *= Math.exp(-dt * 9); this.rush *= Math.exp(-dt * 6); const zoom = 1 + (e.weapon.zoom - 1) * e.ads * e.ads * (3 - 2 * e.ads); this.fovK += ((e.sprinting ? 0.045 : 0) + (e.sliding ? 0.07 : 0) + this.rush * 0.2 + (e.hook ? 0.12 : 0) - this.fovK) * (1 - Math.exp(-dt * 9)); cam.fov = ((2 * Math.atan((Math.tan(base / 2) * (1 + this.fovK)) / zoom)) * 180) / Math.PI;
       const side = (e.vx * Math.cos(e.yaw) - e.vz * Math.sin(e.yaw)) / 8; this.roll += ((e.sliding ? 0.045 : 0) - side * 0.012 - this.roll) * (1 - Math.exp(-dt * 10)); cam.position.set(x, this.eyeY - this.dip, z); this.deadYaw = yaw; this.deadPitch = pitch;
     } else {
       // look over the wreck at whoever did it
@@ -183,9 +191,9 @@ export class Game {
     let sx = 0, sy = 0, sz = 0, s = 0; for (const e of w.ents) { if (!e.alive) continue; const d = Math.hypot(e.x - c.x, e.z - c.z), k = (w.time - e.lastShot < 1.5 ? 4 : 1) * Math.exp(-d / 9) * (w.geom.clear(c.x, c.y, c.z, e.x, e.y + 1.5, e.z) ? 6 : 1); sx += e.x * k; sy += (e.y + 1) * k; sz += e.z * k; s += k; } if (s > 0) this.lookAt.lerp(new THREE.Vector3(sx / s, sy / s, sz / s), 1 - Math.exp(-dt * 0.9));
     const t = (w.time - c.t) * 0.09; cam.position.set(c.x + Math.sin(t) * 0.5, c.y, c.z + Math.cos(t) * 0.5); cam.fov = 58; cam.up.set(0, 1, 0); cam.lookAt(this.lookAt); cam.setViewOffset(this.stage.w, this.stage.h, this.stage.w > 900 ? -this.stage.w * 0.16 : 0, 0, this.stage.w, this.stage.h); c.yaw = Math.atan2(-(this.lookAt.x - c.x), -(this.lookAt.z - c.z)); cam.updateProjectionMatrix();
   }
-  private finish(): void { this.state = 'end'; this.ctl.release(); this.touch.show(false); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
+  private finish(): void { this.state = 'end'; this.ctl.release(); this.touch.show(false); this.sound.play('horn', 0.35); this.hud.root.classList.add('hide'); const s = this.s; if (this.chapter !== null) { const win = won(this.world, this.me), news = record(this.prog, this.chapter, this.grade, win); saveProgress(this.prog); this.ui.after(this.world, this.me, this.hud, this.chapter, this.grade, win, news); return; } if (s.level === 0) { const b = this.world.brains.find((x) => x instanceof Brain) as Brain | undefined; if (b) { s.matched = b.level; save(s); } } this.ui.results(this.world, this.me, this.hud, s.mode === 'practice' ? 'targets' : s.level ? `level ${s.level} bots (${LEVEL_NAMES[s.level - 1]})` : `bots matched to you, now at level ${s.matched.toFixed(1)}`); }
   /** "Match me": every kill makes the bots a little better, every death a little worse. */
-  private adapt(up: boolean): void { if (this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.retune(skillAt(b.level)); this.s.matched = b.level; } save(this.s); }
+  private adapt(up: boolean): void { if (this.chapter !== null || this.s.level !== 0 || this.s.mode === 'practice') return; for (const b of this.world.brains) if (b instanceof Brain) { b.level = clamp(b.level + (up ? 0.1 : -0.1), 1, 5); b.retune(skillAt(b.level)); this.s.matched = b.level; } save(this.s); }
 
   private vA = new THREE.Vector3(); private vB = new THREE.Vector3(); private hot = new THREE.Color(2.3, 1.1, 0.4); private cold = new THREE.Color(0.45, 1.1, 1.6);
   private event(v: Ev, me: Ent | null): void {
@@ -217,9 +225,26 @@ export class Game {
       case 'swap': if (mine) so.play('swap', 0.3); break; case 'dry': if (mine) so.play('dry', 0.35); break; case 'melee': if (mine) so.play('swing', 0.35); else so.at('swing', v.x, v.y, v.z, 0.4 * menu, 10); break; case 'stab': if (mine) so.play('stab', 0.6); else so.at('stab', v.x, v.y, v.z, 0.7 * menu, 18); break;
       case 'throw': if (v.weapon === 'launcher') { if (mine) { st.vm.shot('launcher'); so.play('gun-launcher', 0.7); } else { st.robots[v.id].shot(); so.at('gun-launcher', v.x, v.y, v.z, 0.9 * menu, 60, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } } else if (mine) so.play('throw', 0.35); break;
       case 'bounce': so.at('bounce', v.x, v.y, v.z, 0.6 * menu, 22); break; case 'boom': { fx.boom(v.x, v.y, v.z, 4, w.geom.ground(v.x, v.z, v.y + 0.3)); so.at('boom', v.x, v.y, v.z, 1.3 * menu, 90, block(v.x, v.y + 0.3, v.z)); const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (me && d < 12) this.dip = Math.max(this.dip, 0.09 * (1 - d / 12)); break; }
+      case 'dash': if (mine) so.play('dash', 0.4); else so.at('dash', v.x, v.y + 1, v.z, 0.8 * menu, 30); { const e = w.ents[v.id]; if (!mine) fx.streak(v.x, v.y, v.z, e.dashX, e.dashZ); else this.rush = 1; } break;
+      case 'hook': case 'hookMiss': if (mine) so.play('hook', v.type === 'hook' ? 0.5 : 0.2); else so.at('hook', v.x, v.y, v.z, 0.9 * menu, 34); if (v.type === 'hook') fx.sparks(v.tx!, v.ty!, v.tz!, 0, 0.4, 0, 8, 3, 1, 0.9, 0.6); if (me && v.other === me.id) this.hud.message(`${w.ents[v.id].name} has hooked you`, '', 1.2); break;
+      case 'gust': if (mine) { so.play('gust', 0.6); this.dip = 0.06; } else so.at('gust', v.x, v.y, v.z, 1.1 * menu, 45, block(v.x, v.y, v.z)); fx.gust(v.x, v.y - (mine ? 0.15 : 0), v.z, v.nx!, v.ny!, v.nz!); break;
+      case 'spring': so.at('bounce', v.x, v.y, v.z, 0.9 * menu, 20); break; case 'bounceUp': if (mine) { so.play('spring', 0.45); this.dip = 0.1; } else so.at('spring', v.x, v.y, v.z, 0.9 * menu, 26); fx.dust(v.x, v.y + 0.1, v.z, 0, 0.5, 0, 7, [0.45, 0.55, 0.65], 0.2); break;
+      case 'fell': so.at('fell', v.x, v.y, v.z, 0.6 * menu, 60); break; case 'taunt': so.at('tusk', v.x, v.y, v.z, 1.25 * menu, 48, block(v.x, v.y, v.z)); if (!this.stage.robots[v.id].root.visible) break; fx.dust(v.x, v.y - 1.3, v.z, 0, 0.3, 0, 8, [0.5, 0.45, 0.4], 0.24); break;
+      case 'hum': if (w.ents[v.id].alive) so.at('hum', v.x, v.y, v.z, 1.1 * menu, 15); break;
+      case 'copy': if (me) { const b = w.brains[v.id] as Brain; this.hud.message(`The Foreman fights like ${RIVALS[b.habit!].name}`, RIVALS[b.habit!].answer, 2.6); } break;
+      case 'rung': if (mine) { so.play('rung', v.amount! > 0 ? 0.5 : 0.25, 0, 0, v.amount! > 0 ? 1 : 0.7); this.hud.message(WEAPONS[v.weapon as WeaponId].name, v.amount! > 0 ? '' : 'Knocked back one gun', 1.5); } break;
+      case 'out': if (me && v.id !== me.id) this.hud.message(`${w.ents[v.id].name} is out`, '', 2); break;
       case 'pickup': if (mine) { so.play('pickup', 0.45); this.hud.message('50 shield', '', 1.1); } else so.at('pickup', v.x, v.y, v.z, 0.6 * menu, 24, block(v.x, v.y + 0.5, v.z)); break; case 'zone': if (me) { so.play('horn', 0.22); this.hud.message('The zone has moved', '', 2); } break;
     }
   }
+  /** Presses are heard shaking before they drop, and landing. */
+  private machines(w: World, me: Ent | null): void {
+    for (const m of w.map.movers) {
+      if (m.kind !== 'press') continue; const s = w.geom.solids[m.solid], t = pressClock(m, w.time), b = t - DT, drop = m.period - PRESS.fall - PRESS.down - PRESS.rise, k = me ? 1 : 0.35; for (const q of [0, 0.3, 0.6]) if (b < drop - PRESS.warn + q && t >= drop - PRESS.warn + q) this.sound.at('warn', s.cx, 2.6, s.cz, 0.5 * k, 22);
+      if (b < drop + PRESS.fall && t >= drop + PRESS.fall) { const cam = this.stage.camera.position, d = Math.hypot(s.cx - cam.x, s.cz - cam.z); this.sound.at('press', s.cx, 0.5, s.cz, 1.3 * k, 55, !w.geom.clear(cam.x, cam.y, cam.z, s.cx, 1.2 + s.y1, s.cz)); if (d < 26) for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.stage.fx.dust(s.cx + x * s.hx, 0.1, s.cz + z * s.hz, x * 2.5, 0.3, z * 2.5, 4, [0.5, 0.48, 0.44], 0.3); if (me && d < 9) this.dip = Math.max(this.dip, 0.07 * (1 - d / 9)); }
+    }
+  }
+  private rush = 0;
   private reloads: { id: number; n: string; at: number; g: number }[] = [];
   private reloadSounds(w: World, me: Ent | null): void { if (!this.reloads.length) return; this.reloads = this.reloads.filter((r) => { const e = w.ents[r.id]; if (!e?.alive || e.reloadUntil <= 0 || w.over || r.at - w.time > 6) return false; if (w.time < r.at) return true; if (e === me) this.sound.play(r.n, r.g); else this.sound.at(r.n, e.x, e.y + 1.2, e.z, r.g * 0.9 * (me ? 1 : 0.35), 12); return false; }); }
   private floor(x: number, y: number, z: number): 'stone' | 'metal' | 'wood' { const g = this.world.geom; if (g.ray(x, y + 0.3, z, 0, -1, 0, 0.8, 1)) { const m = g.hit.solid!.mat; if (/grate|plate|steel|crate|drum|beam|slab|coil/.test(m)) return 'metal'; if (/wood|barrel/.test(m)) return 'wood'; } return 'stone'; }

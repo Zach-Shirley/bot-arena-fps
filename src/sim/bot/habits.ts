@@ -17,7 +17,7 @@ export const RIVALS: Record<HabitId, Rival> = {
   magnet: { id: 'magnet', name: 'Magnet', weapon: 'smg', gear: 'hook', color: 0x2f9e5b, eye: 0xa0ffc0, habit: 'Hooks you and flies straight in', answer: 'Keep shooting: it can\'t dodge on the line', line: 'Come here.' },
   bellows: { id: 'bellows', name: 'Bellows', weapon: 'rifle', gear: 'cannon', color: 0xd8c22a, eye: 0xffffff, habit: 'Blasts itself into the air and shoots from above', answer: 'Aim where it will land', line: 'Look up.' },
   hush: { id: 'hush', name: 'Hush', weapon: 'smg', gear: null, color: 0x3a3f58, eye: 0x6070ff, habit: 'Creeps up behind you with a knife. It hums when it\'s near', answer: 'Hear humming? Turn round', line: '...' },
-  foreman: { id: 'foreman', name: 'The Foreman', weapon: 'shotgun', gear: 'dash', color: 0xe8e2d8, eye: 0xff2a10, habit: 'Copies a different rival every life', answer: 'See who it is being, and answer that', line: 'I built all of them.' },
+  foreman: { id: 'foreman', name: 'The Foreman', weapon: 'shotgun', gear: 'dash', color: 0x8a1626, eye: 0xff2a10, habit: 'Copies a different rival every life', answer: 'See who it is being, and answer that', line: 'I built all of them.' },
 };
 export const COPIES: HabitId[] = ['tusk', 'magnet', 'bellows', 'longshot', 'hush'];
 

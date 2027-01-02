@@ -2,8 +2,8 @@
  * Thumbs instead of mouse and keys: a stick wherever the left thumb lands, looking anywhere on the right, and buttons.
  * Nothing here runs unless a finger started the match, so mouse and keyboard play is untouched.
  */
-export type Tap = 'jump' | 'crouch' | 'aim' | 'reload' | 'frag' | 'melee' | 'swap';
-const REACH = 54, BUTTONS: [string, string][] = [['fire', 'Fire'], ['aim', 'Aim'], ['jump', 'Jump'], ['crouch', 'Crouch'], ['reload', 'Reload'], ['frag', 'Grenade'], ['melee', 'Knife'], ['swap', 'Swap']];
+export type Tap = 'jump' | 'crouch' | 'aim' | 'reload' | 'frag' | 'melee' | 'swap' | 'gear';
+const REACH = 54, BUTTONS: [string, string][] = [['fire', 'Fire'], ['aim', 'Aim'], ['jump', 'Jump'], ['crouch', 'Crouch'], ['reload', 'Reload'], ['frag', 'Grenade'], ['melee', 'Knife'], ['swap', 'Swap'], ['gear', 'Gear']];
 
 export class Touch {
   /** The last thing pressed was a finger. Starts true on devices whose main pointer is a finger. */
@@ -47,6 +47,8 @@ export class Touch {
     if (e.pointerId === this.moveId) { this.moveId = -1; this.x = this.y = 0; this.stick.classList.remove('on'); } this.looks.delete(e.pointerId); const k = this.held.get(e.pointerId); if (!k) return; this.held.delete(e.pointerId);
     if ([...this.held.values()].includes(k)) return; if (k === 'fire') this.fire = false; else if (k === 'jump') this.jump = false; else if (k === 'board') this.board = false; if (k !== 'aim' && k !== 'crouch') this.b[k].classList.remove('on');
   }
+  /** The gear button carries the gear's own name, and is hidden without one. `k`: how far recharged. */
+  gear(name: string | null, k: number): void { const b = this.b.gear, t = name ?? ''; if (b.textContent !== t) b.textContent = t; b.classList.toggle('none', !name); b.style.setProperty('--k', String(Math.round(k * 40) / 40)); }
   /** Waiting to respawn: only Pause and Scores make sense. */
   out(v: boolean): void { this.el.classList.toggle('out', v); }
   /** A thumb is steering or moving, so aim assist may help. */

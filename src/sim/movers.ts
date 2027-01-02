@@ -22,6 +22,7 @@ export function offset(m: Mover, time: number): number {
 /** Where each moving solid was built, kept once per map. */
 const home = new WeakMap<Solid, [number, number, number, number]>();
 export function place(map: MapDef & { geom: Geom }, time: number): void {
+  (map as { clock?: number }).clock = time;
   for (const m of map.movers) {
     const s = map.solids[m.solid]; let h = home.get(s); if (!h) { h = [s.cx, s.cz, s.y0, s.y1]; home.set(s, h); }
     const o = offset(m, time); if (m.axis === 'x') s.cx = h[0] + o; else if (m.axis === 'z') s.cz = h[1] + o; else { s.y0 = h[2] + o; s.y1 = h[3] + o; }

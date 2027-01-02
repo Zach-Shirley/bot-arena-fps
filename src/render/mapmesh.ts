@@ -5,8 +5,9 @@ import { MATS, hexLin } from './mats.ts';
 import { LM_RANGE, PROBE, layout, sample, toPatches, type Patch } from './patches.ts';
 import { prepare, textureFor } from './textures.ts';
 
-interface Buf { pos: number[]; nor: number[]; uv: number[]; lm: number[]; col: number[]; edge: number[]; idx: number[]; }
-function emit(b: Buf, p: Patch, W: number, H: number, flip: boolean): void {
+export interface Buf { pos: number[]; nor: number[]; uv: number[]; lm: number[]; col: number[]; edge: number[]; idx: number[]; }
+export const newBuf = (): Buf => ({ pos: [], nor: [], uv: [], lm: [], col: [], edge: [], idx: [] });
+export function emit(b: Buf, p: Patch, W: number, H: number, flip: boolean): void {
   const M = MATS[p.mat], t = M.tint && p.tint !== undefined ? hexLin(p.tint) : M.tint ? M.c.map((v) => v / 0.85) : [1, 1, 1], size = M.size;
   const L = (s: number, v: number): [number, number] => [(p.tx + 0.5 + s * (p.tw - 1)) / W, (p.ty + 0.5 + v * (p.th - 1)) / H];
   const first = b.pos.length / 3;
@@ -49,7 +50,7 @@ export async function buildMapView(map: GameMap, aniso: number, step: (f: number
   for (const p of ps) { let b = bufs.get(p.mat); if (!b) { b = { pos: [], nor: [], uv: [], lm: [], col: [], edge: [], idx: [] }; bufs.set(p.mat, b); } emit(b, p, size.w, size.h, false); if (p.both) emit(b, p, size.w, size.h, true); }
   const lm = await new THREE.TextureLoader().loadAsync(`./baked/${map.id}.png`); lm.colorSpace = THREE.SRGBColorSpace; lm.flipY = false; lm.channel = 1; lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter;
   if (lm.image.width !== size.w || lm.image.height !== size.h) console.warn(`light texture for ${map.id} is out of date: run the baker`);
-  await prepare([...bufs.keys()], aniso, step); const group = new THREE.Group(), anim: THREE.MeshStandardMaterial[] = [];
+  await prepare([...new Set([...bufs.keys(), ...map.movers.flatMap((m) => m.prims.map((p) => p.mat))])], aniso, step); const group = new THREE.Group(), anim: THREE.MeshStandardMaterial[] = [];
   for (const [name, b] of bufs) {
     const g = new THREE.BufferGeometry(), M = MATS[name], t = textureFor(name);
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(b.lm, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(b.edge, 4)); g.setIndex(b.idx);
