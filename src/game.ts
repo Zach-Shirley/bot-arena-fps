@@ -1,7 +1,7 @@
 /** Ties the simulation to the screen, the speakers and the player. */
 import * as THREE from 'three';
 import { Sound } from './audio/sound.ts';
-import { CHAPTERS, loadProgress, record, saveProgress, table, won, type Grade } from './campaign.ts';
+import { CHAPTERS, loadProgress, nextUp, record, saveProgress, table, won, type Grade } from './campaign.ts';
 import { Controls } from './input.ts';
 import { Stage } from './render/stage.ts';
 import { save, type Settings } from './settings.ts';
@@ -34,7 +34,7 @@ export class Game {
   prog = loadProgress(); chapter: number | null = null; private grade: Grade = 1;
   private acc = 0; private last = 0; private me = 0; private camAt = { x: 0, y: 3, z: 0, t: -1, yaw: 0, pitch: 0 }; private lookAt = new THREE.Vector3(); private eyeY = 0; private roll = 0; private dip = 0; private fovK = 0; private rng = new Rng((Math.random() * 1e9) | 0); private deadYaw = 0; private deadPitch = 0; private lastHit = 0; private streakT = -9; private streakN = 0; private lost = false; private busy = false; private holdFire = false;
   constructor(canvas: HTMLCanvasElement, root: HTMLElement, s: Settings) {
-    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.touch = new Touch(root); this.hud = new Hud(root); this.ui = new Screens(root, s); this.ui.prog = this.prog; this.ui.touch = this.touch.on;
+    this.s = s; this.stage = new Stage(canvas); this.ctl = new Controls(canvas, s); this.touch = new Touch(root); this.hud = new Hud(root); this.ui = new Screens(root, s); this.ui.prog = this.prog; this.ui.sel = Math.min(nextUp(this.prog), CHAPTERS.length - 1); this.ui.touch = this.touch.on;
     this.stage.setQuality(s.quality); this.ui.gpu = this.stage.gpu(); this.stage.vm.bobScale = s.bob; let q = s.quality; let look = s.enemy;
     this.ui.onChange = () => { this.volume(); if (s.quality !== q) { q = s.quality; this.stage.setQuality(q); } if (s.enemy !== look) { look = s.enemy; if (this.world) this.paint(); } this.stage.vm.bobScale = s.bob; this.still(); if (this.state === 'menu' && this.world && this.world.map.id !== s.map && !this.busy && this.ui.page === 'quick') void this.attract(); };
     this.ui.onPlay = () => { this.chapter = null; void this.play(); }; this.ui.onChapter = (i) => { this.chapter = i; void this.play(); }; this.ui.onWarm = () => void this.play(true); this.ui.onResume = () => void this.resume(); this.ui.onQuit = () => void this.toMenu();

@@ -5,7 +5,7 @@ const b = await launch();
 try {
   const p = await b.newPage({ viewport: { width: 960, height: 540 } }); p.on('pageerror', (e) => console.log('PAGE', e.message));
   await p.addInitScript((s) => localStorage.setItem('bot-arena-fps:settings', JSON.stringify(s)), { map, mode: 'practice', weapon: 'rifle', muted: true, quality: 'high', level: 1 });
-  await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 }); await p.evaluate(() => { (window as any).game.test = true; }); await p.click('.big'); await p.waitForFunction(() => (window as any).game.state === 'play');
+  await p.goto(url); await p.waitForFunction(() => (window as any).game?.state === 'menu', null, { timeout: 60000 }); await p.evaluate(() => { (window as any).game.test = true; }); await p.click('[data-a=quick]'); await p.click('[data-a=play]'); await p.waitForFunction(() => (window as any).game.state === 'play');
   const src = await p.evaluate(() => {
     const g = (window as any).game, w = g.world, me = w.ents[0]; g.auto = true; g.state = 'pause'; const ids = ['rifle', 'smg', 'shotgun', 'burst', 'sniper', 'launcher', 'pistol'], c = document.createElement('canvas'); c.width = 4 * 480; c.height = ids.length * 270; const x = c.getContext('2d')!, tick = (n: number) => { g.state = 'play'; for (let i = 0; i < n; i++) g.tick(1 / 60, i === n - 1); g.state = 'pause'; };
     const [sx, sy, sz, yaw] = w.map.id === 'oldtown' ? [9, 0, 7, 0.75] : [-15, 0, 3.5, -1.35];
