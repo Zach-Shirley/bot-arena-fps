@@ -80,12 +80,12 @@ Measured on the simulation with fresh random seeds.
 | 1. Out of the Fire | 85% | 75% | 75% |
 | 2. Long Shot | 100% | 70% | 95% |
 | 3. Pulled In | 70% | 45% | 45% |
-| 4. No Railings | 80% | 40% | 30% |
+| 4. No Railings | 65% | 35% | 50% |
 | 5. Hold the Yard | 100% | 45% | 65% |
 | 6. Lights Out | 65% | 80% | 55% |
 | 7. The Line | 80% | 50% | 30% |
 | 8. Nowhere to Hide | 70% | 55% | 20% |
-| 9. Top Floor | 85% | 60% | 50% |
+| 9. Top Floor | 100% | 70% | 65% |
 | 10. The Foreman | 70% | 50% | 85% |
 
 **Estimated difficulty for people.** These are scripted stand-ins with assumed human reaction times and aim, not real players, so read them as a rough guide. Share of kills over 24 duels each (duels won in brackets), on Steelworks and Old Town:
