@@ -19,7 +19,7 @@ import { Warmup } from './warmup.ts';
 import { Hud } from './ui/hud.ts';
 import { keyLabel, Screens } from './ui/screens.ts';
 
-const NAMES = ['Rivet', 'Gasket', 'Piston', 'Flint', 'Cog', 'Diesel', 'Anvil', 'Dynamo', 'Copper', 'Magnet', 'Clutch', 'Toggle', 'Sprocket', 'Welder', 'Bearing', 'Solder', 'Camshaft', 'Fuse'];
+const NAMES = ['Rivet', 'Gasket', 'Piston', 'Flint', 'Cog', 'Diesel', 'Anvil', 'Dynamo', 'Copper', 'Spanner', 'Clutch', 'Toggle', 'Sprocket', 'Welder', 'Bearing', 'Solder', 'Camshaft', 'Fuse'];
 const ENEMY: Record<Settings['enemy'], number[]> = { red: [0xb3261c, 0xc23a1e, 0xa31c30, 0xb84326, 0x9c2020, 0xc22a34], orange: [0xd0731a, 0xd8851e, 0xc4621a, 0xd99326, 0xc87020, 0xe07c14], magenta: [0xb81f7e, 0xc22c9a, 0xa31c6a, 0xc43a8c, 0x9e2590, 0xcc2a74], green: [0x4fa02a, 0x62ae2c, 0x3f8f2c, 0x72b030, 0x4a9a38, 0x58a820] };
 const EYES: Record<Settings['enemy'], number> = { red: 0xffb060, orange: 0xfff0a0, magenta: 0xffa0e0, green: 0xe0ff90 };
 const FRIEND = [0x1f7f96, 0x2a8aa0, 0x19708c, 0x2c93a0];
