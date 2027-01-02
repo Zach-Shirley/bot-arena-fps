@@ -50,6 +50,6 @@ export function longPier(): MapDef {
   b.extra('sea', 0, -2.2, 0, 0, 1);
   b.zone(0, 0, 3.6, 2.4); b.zones.unshift(b.zones.pop()!);
   return b.done('longpier', 'Long Pier', 'Eighty metres of open pier. Watch towers see all of it; moving rail carts are the cover that travels.', false, [-41, -11, 41, 11], 9, {
-    sun: { dir: [-0.5, 0.5, 0.45], color: [3.4, 3.0, 2.5], soft: 0.05 }, skyTop: [0.28, 0.42, 0.62], skyHorizon: [0.82, 0.88, 0.92], ground: [0.25, 0.32, 0.36], fog: 0xb9c6cc, fogDensity: 0.006, exposure: 0.66, bloom: 0.1, sky: 'day', sound: 'harbour', density: 5,
+    sun: { dir: [-0.5, 0.5, 0.45], color: [3.4, 3.0, 2.5], soft: 0.05 }, skyTop: [0.28, 0.42, 0.62], skyHorizon: [0.82, 0.88, 0.92], ground: [0.25, 0.32, 0.36], fog: 0xb9c6cc, fogDensity: 0.006, exposure: 0.66, bloom: 0.1, sky: 'sea', sound: 'harbour', density: 5,
   });
 }

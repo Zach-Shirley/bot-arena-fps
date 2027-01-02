@@ -58,7 +58,7 @@ export class Extras {
     const q = new THREE.Mesh(mergeGeometries(jets)!, m); q.position.set(x, y, z); q.renderOrder = 3; this.group.add(q);
   }
   private sky(map: GameMap): void {
-    const L = map.look, sun = L.sun ? new THREE.Vector3(...L.sun.dir).normalize() : new THREE.Vector3(0, -1, 0), kind = { dusk: 0, plain: 1, hall: 2, night: 2, day: 3 }[L.sky];
+    const L = map.look, sun = L.sun ? new THREE.Vector3(...L.sun.dir).normalize() : new THREE.Vector3(0, -1, 0), kind = { dusk: 0, plain: 1, hall: 2, night: 2, day: 3, sea: 4, above: 5 }[L.sky];
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uT: this.time, uSun: { value: sun }, uTop: { value: new THREE.Vector3(...L.skyTop) }, uHor: { value: new THREE.Vector3(...L.skyHorizon) }, uSC: { value: new THREE.Vector3(...(L.sun?.color ?? [0, 0, 0])) }, uK: { value: kind } },
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
       fragmentShader: `varying vec3 vD; uniform vec3 uSun,uTop,uHor,uSC; uniform float uT; uniform int uK;
@@ -70,9 +70,12 @@ export class Extras {
             float a=atan(d.z,d.x); float hill=.045+.05*fbm(vec2(a*2.6,1.))+.012*n(vec2(a*22.,3.)); float land=smoothstep(-.5,.1,d.x+.25);
             if(d.y<hill*land && d.y>-.0) c=mix(vec3(.19,.15,.2),uHor*.7,.38+.2*fbm(vec2(a*9.,d.y*40.)));
             if(d.y<=0.){ vec3 sea=mix(vec3(.1,.17,.24),uHor*.75,exp(d.y*13.)); float w=n(vec2(a*260./(1.-d.y*9.),d.y*900./(1.+-d.y*22.)+uT*.7)); vec2 hz=normalize(d.xz), sz=normalize(uSun.xz); float gl=pow(max(dot(hz,sz),0.),160.); c=sea+uSC*gl*smoothstep(.45,.95,w)*.55; }
-          } else if(uK==3){ c+=uSC*(pow(s,40.)*.05+pow(s,400.)*.3)+uSC*smoothstep(.9995,.9998,s)*4.;
-            if(d.y>.03){ vec2 p=d.xz/(d.y+.16); float k=fbm(p*1.25+uT*.008), k2=fbm((p+uSun.xz*.12)*1.25+uT*.008), e=smoothstep(.5,.68,k)*smoothstep(.03,.2,d.y); vec3 cl=mix(vec3(1.05,1.04,1.02),vec3(.6,.68,.8),clamp((k2-.48)*3.2,0.,1.)); c=mix(c,cl,e*.9); }
-            float a=atan(d.z,d.x), far=.06+.1*fbm(vec2(a*2.2+4.,2.)), near=.02+.055*fbm(vec2(a*4.3,7.)); if(d.y<far) c=mix(uHor*.72,vec3(.42,.5,.66),.55+.3*fbm(vec2(a*14.,d.y*50.))); if(d.y<near) c=mix(vec3(.5,.45,.36),uHor*.8,.35+.25*fbm(vec2(a*20.,d.y*70.)));
+          } else if(uK>=3){ c+=uSC*(pow(s,40.)*.05+pow(s,400.)*.3)+uSC*smoothstep(.9995,.9998,s)*4.;
+            if(d.y>.03){ vec2 p=d.xz/(d.y+.16); float k=fbm(p*1.25+uT*.008), k2=fbm((p+uSun.xz*.12)*1.25+uT*.008), e=smoothstep(.5,.68,k)*smoothstep(.03,.2,d.y); vec3 cl=uK==5?mix(uHor*.95+uSC*.06,vec3(.42,.38,.56),clamp((k2-.48)*3.2,0.,1.)):mix(vec3(1.05,1.04,1.02),vec3(.6,.68,.8),clamp((k2-.48)*3.2,0.,1.)); c=mix(c,cl,e*.9); }
+            if(uK==5){ // the tops of other towers, standing out of the cloud
+              float a5=atan(d.z,d.x); for(int l=0;l<3;l++){ float fl=float(l), N=150.-fl*42., u=(a5/6.2832+.5)*N+fl*.37, id=floor(u), f=fract(u), r=h(vec2(id,fl*7.+1.)), r2=h(vec2(id,fl*7.+2.)); if(r<.42+fl*.14) continue; float w=.22+.24*r2, t=(.018+.085*r2*r2)*(1.+fl*.55); float x=abs(f-.5); if(d.y>t*.8) w*=.62; if(d.y<t&&x<w){ vec3 q=mix(uHor*.82,vec3(.24,.24,.4),.3+.2*fl); q*=f<.5?1.12:.88; vec2 g=vec2(f*N*.06*22.,d.y*420.); q+=uSC*.1*step(.84,h(floor(g)+id))*step(.3,fract(g.y)); c=mix(mix(c,uHor,.5),q,smoothstep(0.,.035,d.y)*.9+.1); } } if(d.y<=0.) c=uHor;
+            } else {
+            float a=atan(d.z,d.x), far=.06+.1*fbm(vec2(a*2.2+4.,2.)), near=uK==4?-1.:.02+.055*fbm(vec2(a*4.3,7.)); if(uK==4) far=max(0.,far*.8-.035); if(d.y<far) c=mix(uHor*.72,vec3(.42,.5,.66),.55+.3*fbm(vec2(a*14.,d.y*50.))); if(d.y<near) c=mix(vec3(.5,.45,.36),uHor*.8,.35+.25*fbm(vec2(a*20.,d.y*70.))); }
           } else if(uK==2){ float k=fbm(d.xz/(y+.15)*1.4+uT*.004); c=mix(c,vec3(.16,.2,.3),smoothstep(.45,.8,k)*.6); }
           gl_FragColor=vec4(c,1.); }` });
     const s = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), m); s.frustumCulled = false; s.renderOrder = -10; this.group.add(s); this.dome = s; this.live = m;

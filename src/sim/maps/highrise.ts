@@ -65,6 +65,6 @@ export function highRise(): MapDef {
   b.extra('clouds', 0, -17, 0, 0, 1);
   b.zone(0, 0, 3.6, 3.6, 3.6); b.zones.unshift(b.zones.pop()!);
   return b.done('highrise', 'High Rise', 'The top of an unfinished tower. Three levels, jump pads, open edges and a long way down.', false, [-22, -13, 22, 13], 14, {
-    sun: { dir: [0.5, 0.42, 0.62], color: [5.2, 3.3, 2.0], soft: 0.025 }, skyTop: [0.14, 0.26, 0.6], skyHorizon: [1.05, 0.66, 0.5], ground: [0.5, 0.4, 0.42], fog: 0xe0b2a0, fogDensity: 0.0035, exposure: 0.62, bloom: 0.14, sky: 'day', sound: 'harbour', density: 6,
+    sun: { dir: [0.5, 0.42, 0.62], color: [5.2, 3.3, 2.0], soft: 0.025 }, skyTop: [0.14, 0.26, 0.6], skyHorizon: [1.05, 0.66, 0.5], ground: [0.5, 0.4, 0.42], fog: 0xe0b2a0, fogDensity: 0.0035, exposure: 0.62, bloom: 0.14, sky: 'above', sound: 'harbour', density: 6,
   });
 }

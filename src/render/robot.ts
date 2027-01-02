@@ -97,7 +97,9 @@ export class Robot {
     if (id === this.rival) return; this.rival = id; for (const m of this.extra) { m.removeFromParent(); m.geometry.dispose(); } this.extra = []; if (!id) return; const o = outfit(id), side = this.mat;
     for (const [on, parts, mat] of [['head', o.head, side], ['torso', o.torso, side], ['head', o.glow, this.glow]] as const) if (parts.length) { const g = mat === this.glow ? parts[0] : weld([...parts]), m = new THREE.Mesh(g, mat); m.frustumCulled = false; this.p[on].add(m); this.extra.push(m); }
   }
-  hurt(): void { this.flash.value = 0.5; }
+  private flinch = 0; private flinchY = 0;
+  /** Flash and jerk back a little. Only looks: the body that can be hit does not move. */
+  hurt(amount = 20): void { this.flash.value = 0.34; this.flinch = Math.min(0.34, this.flinch + 0.07 + amount * 0.0035); this.flinchY = (Math.random() - 0.5) * 2; }
   shot(): void { this.kick = 1; }
   private far = false; private kind: Record<string, string> = {};
   private setGun(id: WeaponId): void { if (id === this.weapon) return; this.weapon = id; this.dress(); }
@@ -109,7 +111,7 @@ export class Robot {
   muzzle(out: THREE.Vector3): THREE.Vector3 { return this.weapon ? this.gunHold.localToWorld(out.copy(gun(this.weapon).muzzle)) : out.set(0, 0, 0); }
 
   update(e: Ent, a: number, dt: number, time: number, probes: Probes, geom: Geom): void {
-    this.flash.value *= Math.exp(-dt * 12); this.kick *= Math.exp(-dt * 14);
+    this.flash.value *= Math.exp(-dt * 12); this.flinch *= Math.exp(-dt * 10); this.kick *= Math.exp(-dt * 14);
     if (!e.alive) { if (this.wasAlive) this.shatter(e); this.wasAlive = false; this.tumble(dt, geom); return; }
     const x = e.lx + (e.x - e.lx) * a, y = e.ly + (e.y - e.ly) * a, z = e.lz + (e.z - e.lz) * a, h = e.lh + (e.height - e.lh) * a, sp = e.speed;
     if (!this.wasAlive) { this.wasAlive = true; this.pieces = []; for (const k in this.p) { this.p[k].visible = true; this.p[k].scale.setScalar(1); } this.gunHold.visible = true; this.gunHold.scale.setScalar(1); this.hipYaw = e.yaw; this.bobY = y; }
@@ -142,7 +144,7 @@ export class Robot {
     }
     // torso and head
     const tYaw = this.hipYaw + wrap(yaw - this.hipYaw) * 0.85, lean = this.lean - pitch * 0.3; P.torso.position.copy(hip).y += 0.05;
-    P.torso.rotation.set(-lean, tYaw, Math.sin(this.phase) * 0.04 * run, 'YXZ'); P.torso.updateMatrix();
+    P.torso.rotation.set(-lean + this.flinch, tYaw + this.flinchY * this.flinch * 0.7, Math.sin(this.phase) * 0.04 * run, 'YXZ'); P.torso.updateMatrix();
     const neck = new THREE.Vector3(0, 0.52, 0).applyMatrix4(P.torso.matrix); P.head.position.copy(neck); P.head.position.y = Math.min(P.head.position.y, h - 0.24) ; P.head.rotation.set(pitch * 0.8, yaw, 0, 'YXZ');
     // gun held from the right shoulder
     const id = e.weapon.id, g = gun(id), pist = id === 'pistol', shoulderY = P.head.position.y - 0.1;

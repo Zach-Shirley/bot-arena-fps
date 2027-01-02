@@ -183,7 +183,7 @@ export class Game {
       // look over the wreck at whoever did it
       const k = e.killer >= 0 && e.killer !== e.id ? w.ents[e.killer] : null; if (k) { const dy = wrap(Math.atan2(-(k.x - e.x), -(k.z - e.z)) - this.deadYaw), f = 1 - Math.exp(-dt * 5); this.deadYaw += dy * f; this.deadPitch += (Math.atan2(k.eyeY - e.y - 1.9, Math.hypot(k.x - e.x, k.z - e.z)) - this.deadPitch) * f; } yaw = this.deadYaw; pitch = this.deadPitch; const bx = Math.sin(yaw), bz = Math.cos(yaw); let d = 2.2; if (w.geom.ray(e.x, e.y + 1.6, e.z, bx * 0.97, 0.24, bz * 0.97, d + 0.3, 2)) d = Math.max(0.1, w.geom.hit.t - 0.3); const f = 1 - Math.exp(-dt * 6); cam.position.lerp(new THREE.Vector3(e.x + bx * d, e.y + 1.6 + d * 0.24, e.z + bz * d), f); this.roll *= 1 - f; cam.fov = (base * 180) / Math.PI; this.eyeY = e.y + 1.64;
     }
-    cam.rotation.set(pitch, yaw, this.roll, 'YXZ'); this.camAt.yaw = yaw; if (cam.view?.enabled) cam.clearViewOffset(); cam.updateProjectionMatrix(); return e.alive && this.state !== 'end';
+    this.shake *= Math.exp(-dt * 13); cam.rotation.set(pitch, yaw, this.roll + this.shake, 'YXZ'); this.camAt.yaw = yaw; if (cam.view?.enabled) cam.clearViewOffset(); cam.updateProjectionMatrix(); return e.alive && this.state !== 'end';
   }
   /** Slow camera for the menu: settle on a high, open spot and follow the nearest fight. */
   private showCam(w: World, dt: number): void {
@@ -200,7 +200,7 @@ export class Game {
     const w = this.world, st = this.stage, fx = st.fx, so = this.sound, mine = !!me && v.id === me.id && !['pickupReady', 'zone', 'end'].includes(v.type), cam = st.camera.position, menu = !me ? 0.35 : 1, block = (x: number, y: number, z: number) => !w.geom.clear(cam.x, cam.y, cam.z, x, y, z);
     switch (v.type) {
       case 'shot': {
-        const e = w.ents[v.id], wp = v.weapon as WeaponId; if (v.first) { if (mine) { st.vm.shot(wp); so.play('gun-' + wp, 0.75); if (wp === 'shotgun') setTimeout(() => so.play('pump', 0.4), 260); if (wp === 'sniper') setTimeout(() => so.play('pump', 0.4), 340); } else { st.robots[v.id].shot(); so.at('gun-' + wp, v.x, v.y, v.z, 0.95 * menu, 85, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } }
+        const e = w.ents[v.id], wp = v.weapon as WeaponId; if (v.first) { if (mine) { st.vm.shot(wp); this.jolt(({ shotgun: 0.016, sniper: 0.018, launcher: 0.012, burst: 0.003 } as Record<string, number>)[wp] ?? 0.0022); so.play('gun-' + wp, 0.75); if (wp === 'shotgun') setTimeout(() => so.play('pump', 0.4), 260); if (wp === 'sniper') setTimeout(() => so.play('pump', 0.4), 340); } else { st.robots[v.id].shot(); so.at('gun-' + wp, v.x, v.y, v.z, 0.95 * menu, 85, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } }
         if (mine) st.vm.muzzle(st.camera, this.vA); else { st.robots[v.id].muzzle(this.vA); if (this.vA.distanceTo(this.vB.set(e.x, e.y + 1.3, e.z)) > 2) this.vA.set(v.x, v.y - 0.1, v.z); }
         if (v.first) {
           // right against a wall the flash would white out the screen
@@ -210,12 +210,12 @@ export class Game {
       }
       case 'impact': fx.impact(v.x, v.y, v.z, v.nx!, v.ny!, v.nz!, v.mat, v.weapon === 'sniper'); if (this.rng.chance(0.6)) so.at(/steel|plate|grate|panel|crate|drum|beam|coil|furnace|iron|rail/.test(v.mat ?? '') ? 'impact-metal' : 'impact', v.x, v.y, v.z, 0.32 * menu, 26); break;
       case 'hit': {
-        const o = w.ents[v.other!]; st.robots[v.other!].hurt(); if (me && v.other === me.id) { const f = w.ents[v.id]; if (v.id !== me.id) this.hud.hurt(f.x, f.z, v.amount!); so.play('hurt', 0.5); this.dip = Math.min(0.05, this.dip + 0.02); } else { const d = Math.hypot(v.x - cam.x, v.z - cam.z) || 1; fx.sparks(v.x, v.y, v.z, (cam.x - v.x) / d, 0.3, (cam.z - v.z) / d, v.head ? 12 : 6, 3.6, 1, 0.7, 0.35); }
+        const o = w.ents[v.other!]; st.robots[v.other!].hurt(v.amount!); if (me && v.other === me.id) { const f = w.ents[v.id]; if (v.id !== me.id) this.hud.hurt(f.x, f.z, v.amount!); so.play('hurt', 0.5); this.dip = Math.min(0.05, this.dip + 0.02); this.jolt(0.012 + v.amount! * 0.0005); } else { const d = Math.hypot(v.x - cam.x, v.z - cam.z) || 1; fx.sparks(v.x, v.y, v.z, (cam.x - v.x) / d, 0.3, (cam.z - v.z) / d, v.head ? 12 : 6, 3.6, 1, 0.7, 0.35); }
         if (mine && v.other !== me!.id) { if (w.time !== this.lastHit) so.play(v.head ? 'head' : 'hit', v.head ? 0.5 : 0.42); this.lastHit = w.time; this.hud.hit(!o.alive, !!v.head); if (this.s.damage) this.hud.damage(this.vA.set(v.x, v.y + 0.25, v.z), v.amount!, !!v.head, o.id); } break;
       }
       case 'kill': {
         const o = w.ents[v.other!], l = Math.hypot(v.nx!, v.nz!) || 1; fx.wreck(v.x, v.y, v.z, v.nx! / l, v.nz! / l); so.at('wreck', v.x, v.y + 1, v.z, 0.7 * menu, 45); if (!me) break; this.hud.kill(w, v, me.id);
-        if (mine && o !== me) { so.play('kill', 0.6); this.adapt(true); this.streakN = w.time - this.streakT < 4 ? this.streakN + 1 : 1; this.streakT = w.time; const many = ['', '', 'Double', 'Triple', 'Quad'][Math.min(4, this.streakN)]; this.hud.message(`${v.head ? 'Headshot on' : 'Destroyed'} ${o.name}`, [many ? `${many} kill` : '', me.stats.streak >= 5 && me.stats.streak % 5 === 0 ? `${me.stats.streak} in a row` : ''].filter(Boolean).join(', ')); } else if (v.other === me.id) { if (v.id !== me.id) this.adapt(false); this.streakN = 0; } break;
+        if (mine && o !== me) { so.play('kill', 0.6, 0, 0, 1 + 0.09 * Math.min(4, w.time - this.streakT < 4 ? this.streakN : 0)); this.adapt(true); this.streakN = w.time - this.streakT < 4 ? this.streakN + 1 : 1; this.streakT = w.time; const many = ['', '', 'Double', 'Triple', 'Quad'][Math.min(4, this.streakN)]; this.hud.message(`${v.head ? 'Headshot on' : 'Destroyed'} ${o.name}`, [many ? `${many} kill` : '', me.stats.streak >= 5 && me.stats.streak % 5 === 0 ? `${me.stats.streak} in a row` : ''].filter(Boolean).join(', ')); } else if (v.other === me.id) { if (v.id !== me.id) this.adapt(false); this.streakN = 0; } break;
       }
       case 'step': { const m = this.floor(v.x, v.y, v.z); if (mine) so.play('step-' + m, 0.16 * v.amount!); else so.at('step-' + m, v.x, v.y, v.z, 0.75 * v.amount! * menu, 24, block(v.x, v.y + 0.3, v.z)); break; }
       case 'jump': if (mine) so.play('jump', 0.2); else so.at('jump', v.x, v.y, v.z, 0.3 * menu, 14); break;
@@ -224,7 +224,7 @@ export class Game {
       case 'reload': this.reloads = this.reloads.filter((r) => r.id !== v.id); { const e = w.ents[v.id], T = WEAPONS[e.weapon.id].reload; for (const [n, k, g] of [['reload-out', 0.16, 0.4], ['reload-in', 0.6, 0.45], ['reload-end', 0.86, 0.45]] as const) this.reloads.push({ id: v.id, n, at: w.time + T * k, g }); } break;
       case 'swap': if (mine) so.play('swap', 0.3); break; case 'dry': if (mine) so.play('dry', 0.35); break; case 'melee': if (mine) so.play('swing', 0.35); else so.at('swing', v.x, v.y, v.z, 0.4 * menu, 10); break; case 'stab': if (mine) so.play('stab', 0.6); else so.at('stab', v.x, v.y, v.z, 0.7 * menu, 18); break;
       case 'throw': if (v.weapon === 'launcher') { if (mine) { st.vm.shot('launcher'); so.play('gun-launcher', 0.7); } else { st.robots[v.id].shot(); so.at('gun-launcher', v.x, v.y, v.z, 0.9 * menu, 60, block(v.x, v.y, v.z)); this.hud.noteShot(v.id, w.time); } } else if (mine) so.play('throw', 0.35); break;
-      case 'bounce': so.at('bounce', v.x, v.y, v.z, 0.6 * menu, 22); break; case 'boom': { fx.boom(v.x, v.y, v.z, 4, w.geom.ground(v.x, v.z, v.y + 0.3)); so.at('boom', v.x, v.y, v.z, 1.3 * menu, 90, block(v.x, v.y + 0.3, v.z)); const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (me && d < 12) this.dip = Math.max(this.dip, 0.09 * (1 - d / 12)); break; }
+      case 'bounce': so.at('bounce', v.x, v.y, v.z, 0.6 * menu, 22); break; case 'boom': { fx.boom(v.x, v.y, v.z, 4, w.geom.ground(v.x, v.z, v.y + 0.3)); so.at('boom', v.x, v.y, v.z, 1.3 * menu, 90, block(v.x, v.y + 0.3, v.z)); const d = Math.hypot(v.x - cam.x, v.z - cam.z); if (me && d < 12) { this.dip = Math.max(this.dip, 0.09 * (1 - d / 12)); this.jolt(0.05 * (1 - d / 12)); } break; }
       case 'dash': if (mine) so.play('dash', 0.4); else so.at('dash', v.x, v.y + 1, v.z, 0.8 * menu, 30); { const e = w.ents[v.id]; if (!mine) fx.streak(v.x, v.y, v.z, e.dashX, e.dashZ); else this.rush = 1; } break;
       case 'hook': case 'hookMiss': if (mine) so.play('hook', v.type === 'hook' ? 0.5 : 0.2); else so.at('hook', v.x, v.y, v.z, 0.9 * menu, 34); if (v.type === 'hook') fx.sparks(v.tx!, v.ty!, v.tz!, 0, 0.4, 0, 8, 3, 1, 0.9, 0.6); if (me && v.other === me.id) this.hud.message(`${w.ents[v.id].name} has hooked you`, '', 1.2); break;
       case 'gust': if (mine) { so.play('gust', 0.6); this.dip = 0.06; } else so.at('gust', v.x, v.y, v.z, 1.1 * menu, 45, block(v.x, v.y, v.z)); fx.gust(v.x, v.y - (mine ? 0.15 : 0), v.z, v.nx!, v.ny!, v.nz!); break;
@@ -244,7 +244,9 @@ export class Game {
       if (b < drop + PRESS.fall && t >= drop + PRESS.fall) { const cam = this.stage.camera.position, d = Math.hypot(s.cx - cam.x, s.cz - cam.z); this.sound.at('press', s.cx, 0.5, s.cz, 1.3 * k, 55, !w.geom.clear(cam.x, cam.y, cam.z, s.cx, 1.2 + s.y1, s.cz)); if (d < 26) for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.stage.fx.dust(s.cx + x * s.hx, 0.1, s.cz + z * s.hz, x * 2.5, 0.3, z * 2.5, 4, [0.5, 0.48, 0.44], 0.3); if (me && d < 9) this.dip = Math.max(this.dip, 0.07 * (1 - d / 9)); }
     }
   }
-  private rush = 0;
+  private rush = 0; private shake = 0; private calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** A quick tilt of the view. It turns about the crosshair, so the aim never moves. */
+  private jolt(k: number): void { if (!this.calm.matches) this.shake = clamp(this.shake + k * (Math.random() < 0.5 ? -1 : 1) * Math.min(1, 0.4 + this.s.bob * 0.6), -0.05, 0.05); }
   private reloads: { id: number; n: string; at: number; g: number }[] = [];
   private reloadSounds(w: World, me: Ent | null): void { if (!this.reloads.length) return; this.reloads = this.reloads.filter((r) => { const e = w.ents[r.id]; if (!e?.alive || e.reloadUntil <= 0 || w.over || r.at - w.time > 6) return false; if (w.time < r.at) return true; if (e === me) this.sound.play(r.n, r.g); else this.sound.at(r.n, e.x, e.y + 1.2, e.z, r.g * 0.9 * (me ? 1 : 0.35), 12); return false; }); }
   private floor(x: number, y: number, z: number): 'stone' | 'metal' | 'wood' { const g = this.world.geom; if (g.ray(x, y + 0.3, z, 0, -1, 0, 0.8, 1)) { const m = g.hit.solid!.mat; if (/grate|plate|steel|crate|drum|beam|slab|coil/.test(m)) return 'metal'; if (/wood|barrel/.test(m)) return 'wood'; } return 'stone'; }

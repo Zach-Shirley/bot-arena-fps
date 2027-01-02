@@ -147,6 +147,7 @@ if (!isMainThread) {
   await run('final', order, 3); await run('probe', Array.from({ length: c.px * c.pz }, (_, i) => i)); console.log(`final ${((performance.now() - t0) / 1000).toFixed(0)}s`);
   for (const k of ws) void k.terminate();
   // smooth the gathered part inside each patch, fill covered texels from their neighbours, then encode
+  const low = c.def.dark ? [0.05, 0.062, 0.09] : [0.014, 0.014, 0.014]; // never quite black, and a little cold where a map is meant to be dark
   const out = new Uint8Array(W * H * 3);
   for (const p of c.ps) {
     const w = p.tw, h = p.th, buf = new Float32Array(w * h * 3), good = new Uint8Array(w * h), ind = new Float32Array(w * h * 3), at = (i: number, j: number) => (p.ty + j) * W + p.tx + i;
@@ -160,7 +161,7 @@ if (!isMainThread) {
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { if (good[j * w + i]) continue; let s = 0; const v = [0, 0, 0]; for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + x, b = j + y; if (a < 0 || b < 0 || a >= w || b >= h || !good[b * w + a]) continue; s++; for (let k = 0; k < 3; k++) v[k] += buf[(b * w + a) * 3 + k]; } if (s) { for (let k = 0; k < 3; k++) buf[(j * w + i) * 3 + k] = v[k] / s; add.push(j * w + i); } }
       if (!add.length) break; for (const a of add) good[a] = 1;
     }
-    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = Math.min(i, w - 1), b = Math.min(j, h - 1), o = ((p.ty + j) * W + p.tx + i) * 3; if (p.ty + j >= H || p.tx + i >= W) continue; for (let k = 0; k < 3; k++) { const v = Math.min(1, (buf[(b * w + a) * 3 + k] + 0.014) / LM_RANGE); out[o + k] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); } }
+    for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = Math.min(i, w - 1), b = Math.min(j, h - 1), o = ((p.ty + j) * W + p.tx + i) * 3; if (p.ty + j >= H || p.tx + i >= W) continue; for (let k = 0; k < 3; k++) { const v = Math.min(1, (buf[(b * w + a) * 3 + k] + low[k]) / LM_RANGE); out[o + k] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); } }
   }
   mkdirSync('public/baked', { recursive: true });
   const raw = Buffer.alloc((W * 3 + 1) * H); for (let y = 0; y < H; y++) { const r = y * (W * 3 + 1); raw[r] = 2; for (let x = 0; x < W * 3; x++) raw[r + 1 + x] = (out[y * W * 3 + x] - (y ? out[(y - 1) * W * 3 + x] : 0)) & 255; }
