@@ -131,3 +131,4 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{f
 @media(pointer:coarse) and (orientation:landscape) and (max-height:500px){.stop em{top:6px;font-size:15px}}
 .kring{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:50%;border:3px solid #ff5a40;opacity:0}.kring.head{border-color:#ffc65c}.kring.go{animation:kring .38s ease-out}@keyframes kring{from{transform:scale(.35);opacity:.95;border-width:7px}to{transform:scale(1.5);opacity:0;border-width:1px}}@media(prefers-reduced-motion:reduce){.kring.go{animation:none}}
 .jeer{display:flex;gap:12px;align-items:center;margin-top:12px;background:rgba(0,0,0,.34);border-radius:14px;padding:6px 14px 6px 6px;border-left:4px solid var(--c)}.jeer img{border-radius:10px}.jeer b{display:block;font:700 19px/1.1 var(--cond)}.jeer p{color:var(--soft)}
+.hud:has(.foe:not(.hide)) .tips{visibility:hidden}

@@ -24,7 +24,7 @@ export function longPier(): MapDef {
     b.span('brick', -39.2, -34, 0, 3.75, 2.8, 3.2, { edge: true }); b.span('girder', -34.02, -33.58, 2.5, 3.75, -1.1, 1.1, { tint: own, edge: true });
     for (const [z0, z1] of [[-3.2, -1.3], [-0.5, 0.5], [1.3, 3.2]]) b.span('plate', -33.9, -33.6, 4.1, 5.15, z0, z1, { edge: true, blocks: 15 }); b.span('plate', -39.6, -33.6, 4.1, 5.15, -3.2, -2.9, { edge: true });
     for (const [x, z] of [[-39.4, -3], [-33.8, -3], [-39.4, 3], [-33.8, 3]]) b.box('girder', x, 4.1, z, 0.22, 2.9, 0.22, { tint: own, edge: true }); b.span('corrugated', -40, -33.2, 7, 7.15, -3.6, 3.6, { edge: true }); b.span('girder', -40.05, -33.15, 6.82, 7, -3.62, -3.5, { ghost: true, tint: own });
-    b.stairs('plate', -37.6, 0, 6.3, 6.6, 4.1, 2, { yaw: H }); b.span('plate', -38.6, -36.6, 3.9, 4.1, 2.8, 3.2, { ghost: true });
+    b.stairs('plate', -37.6, 0, 6.3, 6.6, 4.1, 2, { yaw: H }); b.span('plate', -38.6, -36.6, 3.9, 4.108, 2.8, 3.208, { ghost: true });
     b.lamp(-36.6, 3.4, 0, LAMP, 9, 0.2).box('lampglow', -36.6, 3.6, 0, 0.9, 0.08, 0.16, { ghost: true }); b.lamp(-36.6, 6.6, 0, LAMP, 6, 0.2).box('lampglow', -36.6, 6.8, 0, 0.9, 0.08, 0.16, { ghost: true });
     // two rows of containers make three lanes, with gaps to cross between them
     box20(b, -26.5, 0, -3.8, own); box20(b, -26, 2.62, -3.8, WHITE); box20(b, -17, 0, -3.8, GREEN); box20(b, -7.4, 0, -3.8, own); box20(b, -7.6, 2.62, -3.8, BRICK);

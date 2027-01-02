@@ -15,9 +15,12 @@ Browser shooters are quick to get into, but once you are good at them most lobbi
 ## What is in it
 
 - **Five bot levels**, plus "Match me", which shifts after every kill so the fight stays close.
-- **A one-minute warm-up** on the first visit: walk, shoot, aim, reload and slide, one at a time, against robots that never shoot. Then an easy first match. It can be skipped, and it stays in the menu under Practice.
-- **Four modes**: free-for-all, team deathmatch, king of the hill and duels. There are also moving targets to practise on.
-- **Three detailed maps**: Steelworks, a compact foundry that is the same from both sides; Old Town, a hill town at sunset with a gallery over its square; and Dye Yard, a small open-air dye works at midday, where two workshops face each other across the vats. Two plain test maps are included as well.
+- **A campaign of ten matches** that open one after another, on Easy, Normal or Hard for one, two or three stars. Each changes something: a tower with no railings, a pier with one long sight line, a mine where nobody sees you in the dark, a line of presses that drop on a timer. Losing a match makes its robots a little slower next time, and the game says so.
+- **Six rivals** with their own shape, colour and habit. Tusk sounds a horn and charges. Longshot aims with a laser you can see. Magnet hooks you in. Bellows shoots from the air. Hush creeps up behind you, humming. The Foreman copies a different one every life.
+- **Four pieces of gear**, won in the campaign: a dash, a hook, an air cannon and a spring. They change how you move; only the air cannon hurts anyone, and only a little. Rivals use them too.
+- **A one-minute warm-up** on the first visit: walk, shoot, aim, reload and slide, one at a time, against robots that never shoot. Then the first campaign match. It can be skipped, and it stays in the menu.
+- **Six modes** for a quick match: free-for-all, team deathmatch, king of the hill, duels, last one standing (four lives each) and weapon ladder (two kills for the next gun). There are also moving targets to practise on.
+- **Seven arenas**: Steelworks, a compact foundry that is the same from both sides; Old Town, a hill town at sunset with a gallery over its square; and Dye Yard, a small open-air dye works at midday, where two workshops face each other across the vats; High Rise, the open top of an unfinished tower with jump pads; Long Pier, eighty metres of docks with carts that carry your cover along; Deep Mine, dark tunnels with a few lanterns; and Press Hall, with working presses and moving belts. Two plain test maps are included as well.
 - **Six main weapons**: assault rifle, SMG, shotgun, burst rifle, sniper rifle and grenade launcher. Everyone also carries a pistol, a knife and two grenades.
 - Sprinting, sliding, slide jumps and air control. Learnable recoil, adjustable sensitivity, field of view and keys.
 
@@ -47,6 +50,7 @@ Everything is in [`src/sim/bot`](src/sim/bot). The simulation has no graphics in
 | Jump | Space |
 | Crouch, or slide while running | C or F |
 | Reload, grenade, knife | R, G, V |
+| Gear | E |
 | Swap weapon | Q, wheel, 1, 2 |
 | Scoreboard, mute, pause | Tab, M, Esc |
 
@@ -68,6 +72,21 @@ Measured on the simulation with fresh random seeds.
 | Level 3 over 2 | 97% | 72% | 97% of duels |
 | Level 4 over 3 | 99% | 75% | 98% of duels |
 | Level 5 over 4 | 100% | 81% | 100% of duels |
+
+**The campaign can be won.** Twenty plays of each match by a scripted player who never uses gear and never gets the help that comes after a loss. These are stand-ins with assumed reaction times and aim, not people.
+
+| Match | Newcomer on Easy | Average player on Normal | Good player on Hard |
+|---|---|---|---|
+| 1. Out of the Fire | 85% | 75% | 75% |
+| 2. Long Shot | 100% | 70% | 95% |
+| 3. Pulled In | 70% | 45% | 45% |
+| 4. No Railings | 80% | 40% | 30% |
+| 5. Hold the Yard | 100% | 45% | 65% |
+| 6. Lights Out | 65% | 80% | 55% |
+| 7. The Line | 80% | 50% | 30% |
+| 8. Nowhere to Hide | 70% | 55% | 20% |
+| 9. Top Floor | 85% | 60% | 50% |
+| 10. The Foreman | 70% | 50% | 85% |
 
 **Estimated difficulty for people.** These are scripted stand-ins with assumed human reaction times and aim, not real players, so read them as a rough guide. Share of kills over 24 duels each (duels won in brackets), on Steelworks and Old Town:
 
